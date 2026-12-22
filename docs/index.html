@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="theme-color" content="#181818">
+		<link rel="icon" href="/icon.svg">
+		<link rel="preload" href="/fonts/Minecraft.otf" as="font" type="font/otf" crossorigin>
+		<!--head-->
+		<noscript><style>
+			/* Everything is open, because nothing can be opened. The first layer wins when both say !important. */
+			@layer noscript {
+				[data-panel] { display: block !important; content-visibility: visible !important; height: auto !important; }
+				[data-list] { display: block !important; }
+				[data-script], [role=tab][aria-selected=false] { display: none !important; }
+				[data-list] [aria-current] { background: #1F2A26 !important; box-shadow: inset 4px 0 #4DCDA4 !important; }
+				@media (width < 1000px) {
+					:has(> [data-list]) { display: flex !important; flex-direction: column-reverse !important; }
+					[data-list] { position: static !important; height: auto !important; }
+				}
+			}
+		</style></noscript>
+		<script type="module" src="/src/main.tsx"></script>
+	</head>
+	<body>
+		<div id="root"><!--page--></div>
+	</body>
+</html>

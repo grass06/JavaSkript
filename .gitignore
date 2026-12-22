@@ -1,6 +1,8 @@
 .gradle/
 build/
 .e2e-cache/
+node_modules/
+docs/dist/
 .idea/
 .vscode/
 *.iml

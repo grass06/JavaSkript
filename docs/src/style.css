@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@font-face {
+	font-family: Minecraft;
+	src: url("/fonts/Minecraft.otf") format("opentype");
+	font-display: block;
+}
+
+@theme {
+	--*: initial;
+
+	/* A pixel of this font is 2 px wide at 18 px. It's only sharp at 18, 36 and 54 px, and at whole pixels. */
+	--font-sans: Minecraft, monospace;
+	--font-mono: Minecraft, monospace;
+	--default-font-family: var(--font-sans);
+	--default-mono-font-family: var(--font-mono);
+	--text-base: 18px;
+	--text-base--line-height: 28px;
+	--text-lg: 36px;
+	--text-lg--line-height: 56px;
+	--text-xl: 54px;
+	--text-xl--line-height: 72px;
+	--spacing: 4px;
+	--default-border-width: 2px;
+	--breakpoint-sm: 700px;
+	--breakpoint-lg: 1000px;
+	--blur-sm: 4px;
+
+	/* The colors of the in-game editor */
+	--color-background: #0D0D0D;
+	--color-panel: #181818;
+	--color-hover: #222222;
+	--color-border: #2E2E2E;
+	--color-selected: #1F2A26;
+	--color-accent: #4DCDA4;
+	--color-accent-dark: #3C9A7C;
+	--color-normal: #D4D4D4;
+	--color-muted: #9A9A9A;
+	--color-faint: #5A5A5A;
+	--color-error: #FF5C5C;
+	--color-white: #FFFFFF;
+	--color-black: #000000;
+
+	--default-transition-duration: 200ms;
+	--default-transition-timing-function: ease;
+	--ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+	--animate-rise: rise 350ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+
+	@keyframes rise {
+		from {
+			opacity: 0;
+			translate: 0 12px;
+		}
+	}
+}
+
+/* In the middle, but never at half a pixel. That would make the font blurry. */
+@utility middle-* {
+	width: 100%;
+	max-width: --value([length]);
+	margin-left: max(0px, round(down, (100% - --value([length])) / 2, 1px));
+}
+
+/* Two or three columns, with a bit more space between them when they'd start at a part of a pixel otherwise */
+@utility columns-whole {
+	columns: 280px;
+	column-gap: 16px;
+	column-gap: calc(16px + mod(2px - 100%, 6px));
+}
+
+@layer base {
+	*, ::before, ::after {
+		border-color: var(--color-border);
+	}
+
+	html {
+		color-scheme: dark;
+		scroll-padding-top: 58px;
+		/* Otherwise pages that need no scrollbar are a bit more to the right */
+		scrollbar-gutter: stable;
+		scrollbar-color: var(--color-border) var(--color-background);
+		-webkit-text-size-adjust: none;
+		text-size-adjust: none;
+		font-synthesis: none;
+	}
+
+	body {
+		background: var(--color-background);
+		color: var(--color-normal);
+		font-size: var(--text-base);
+		line-height: var(--text-base--line-height);
+	}
+
+	button, a {
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	button {
+		cursor: pointer;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+
+	::selection {
+		background: var(--color-accent-dark);
+		color: var(--color-white);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*, ::before, ::after {
+			animation: none !important;
+			transition: none !important;
+		}
+	}
+}
+
+/* The colors in code. They're the ones of the editor too. */
+@layer components {
+	.keyword { color: #C586C0; }
+	.type { color: #4EC9B0; }
+	.string { color: #CE9178; }
+	.tag { color: #F0C674; }
+	.number { color: #B5CEA8; }
+	.comment { color: #6A8A78; }
+	.function, .effect { color: #DCDCAA; }
+	.constant, .variable { color: #9CDCFE; }
+	.annotation { color: #D7BA7D; }
+	.structure { color: #56B6C2; }
+	.own { color: var(--color-accent); }
+
+	/* Minecraft draws bold text twice, one pixel apart, and a darker copy of all text below it */
+	.bold {
+		letter-spacing: 2px;
+		text-shadow: 2px 0;
+	}
+
+	.minecraft {
+		--shadow: color-mix(in srgb, currentColor 25%, #000000);
+		text-shadow: 2px 2px var(--shadow);
+	}
+
+	.minecraft.bold {
+		text-shadow: 2px 0, 2px 2px var(--shadow), 4px 2px var(--shadow);
+	}
+}

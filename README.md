@@ -22,6 +22,9 @@ public class Welcome extends Script {
 - **Errors tell you where.** You see the file and the line in the console and in the chat.
 - **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart.
 
+**[The docs](https://grass06.github.io/JSkript/)** have an example for everything it can do, and show how the things you
+know from Skript look in Java.
+
 ## Install
 
 You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. On a

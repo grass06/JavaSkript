@@ -1,0 +1,333 @@
+# start
+
+Install it, write your first script and see how Java compares to Skript.
+
+## install
+
+<!-- search: download jdk java version setup -->
+
+You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. That's a Java with a compiler in it, for example [Eclipse Temurin](https://adoptium.net).
+
+1. Download the jar from the [latest release](https://github.com/grass06/JSkript/releases/latest) and put it in the `plugins` folder.
+2. Restart the server.
+3. Use `/jsk enable Welcome` to try the example that comes with it. It's in `plugins/JSkript/scripts/-Welcome.java`.
+
+On a Java without a compiler (a JRE), JSkript says so in the console and turns itself off.
+
+## first script
+
+<!-- search: hello reload begin tutorial -->
+
+Make the file `plugins/JSkript/scripts/Hello.java` with this in it. The class needs the same name as the file.
+
+```java
+public class Hello extends Script {
+	@Override
+	public void load() {
+		command("hello", (sender, args) -> send(sender, "<aqua>Hi " + sender.getName() + "!"));
+	}
+}
+```
+
+Use `/jsk reload Hello`, and then `/hello`. Change something and use `/jsk reload Hello` again: the old version is gone and the new one runs.
+
+`load()` runs when the script loads. In there you say which events, commands and timers it has. **The short examples go in there.** Choose "whole script" above one to get the complete file. The ones with a file name are complete already.
+
+## from skript
+
+<!-- search: convert translate sk difference same -->
+
+What you know from Skript, and how it looks in Java. The lines with a `player` go in an event or a command that has one.
+
+```skript
+on join:
+	send "&aHi" to player
+```
+```java
+on(PlayerJoinEvent.class, event -> {
+	send(event.getPlayer(), "<green>Hi");
+});
+```
+
+```skript
+command /hi:
+	trigger:
+		send "Hi" to sender
+```
+```java
+command("hi", (sender, args) -> {
+	send(sender, "Hi");
+});
+```
+
+```skript
+every 10 minutes:
+	broadcast "Vote!"
+```
+```java
+every(minutes(10), () -> {
+	broadcast("Vote!");
+});
+```
+
+```skript
+wait 5 seconds
+send "Now" to player
+```
+```java
+later(seconds(5), () -> {
+	send(player, "Now");
+});
+```
+
+```skript
+set {_lives} to 3
+```
+```java
+int lives = 3;
+```
+
+```skript
+set {coins::%player's uuid%} to 10
+```
+```java
+vars.set("coins." + player.getUniqueId(), 10);
+```
+
+```skript
+add 5 to {coins::%player's uuid%}
+```
+```java
+vars.add("coins." + player.getUniqueId(), 5);
+```
+
+```skript
+set {_c} to {coins::%player's uuid%}
+```
+```java
+int c = vars.getInt("coins." + player.getUniqueId());
+```
+
+```skript
+delete {coins::*}
+```
+```java
+vars.delete("coins");
+```
+
+```skript
+loop {warps::*}:
+	send loop-index to player
+```
+```java
+for (String warp : vars.keys("warps")) {
+	send(player, warp);
+}
+```
+
+```skript
+loop all players:
+	heal loop-player
+```
+```java
+for (Player other : players()) {
+	other.heal(20);
+}
+```
+
+```skript
+if player has permission "vip":
+	send "VIP!" to player
+```
+```java
+if (player.hasPermission("vip")) {
+	send(player, "VIP!");
+}
+```
+
+```skript
+chance of 10%:
+	send "Lucky!" to player
+```
+```java
+if (Math.random() < 0.1) {
+	send(player, "Lucky!");
+}
+```
+
+```skript
+set {_n} to random integer between 1 and 6
+```
+```java
+int n = ThreadLocalRandom.current().nextInt(1, 7);
+```
+
+```skript
+cancel event
+```
+```java
+event.setCancelled(true);
+```
+
+```skript
+stop
+```
+```java
+return;
+```
+
+```skript
+give player 3 diamonds
+```
+```java
+player.give(ItemStack.of(Material.DIAMOND, 3));
+```
+
+```skript
+teleport player to {spawn}
+```
+```java
+player.teleport(vars.getLocation("spawn"));
+```
+
+```skript
+set player's gamemode to creative
+```
+```java
+player.setGameMode(GameMode.CREATIVE);
+```
+
+```skript
+send title "Hi" to player
+```
+```java
+player.showTitle(Title.title(text("Hi"), text("")));
+```
+
+```skript
+send action bar "Hi" to player
+```
+```java
+player.sendActionBar(text("Hi"));
+```
+
+```skript
+spawn zombie at player
+```
+```java
+player.getWorld().spawn(player.getLocation(), Zombie.class);
+```
+
+```skript
+set block at player to stone
+```
+```java
+player.getLocation().getBlock().setType(Material.STONE);
+```
+
+```skript
+execute console command "say hi"
+```
+```java
+console("say hi");
+```
+
+```skript
+make player execute command "spawn"
+```
+```java
+player.performCommand("spawn");
+```
+
+## java basics
+
+<!-- search: int string boolean if else for loop method function text number compare -->
+
+Everything between `{` and `}` belongs together, and every line that does something ends with `;`. This script has most of what you need to start.
+
+```java
+public class Basics extends Script {
+	@Override
+	public void load() {
+		playerCommand("basics", (player, args) -> {
+			// Things with a name. The word in front says what fits in it.
+			int lives = 3;
+			double speed = 1.5;
+			boolean open = true;
+			String name = player.getName();
+
+			// Text and numbers go together with +
+			send(player, name + " has " + lives + " lives and speed " + speed);
+
+			// == is for numbers. To compare text, use equals.
+			if (lives == 3 && name.equals("Steve")) {
+				send(player, "Hi Steve!");
+			} else if (lives > 3 || !open) {
+				send(player, "This is about something else");
+			}
+
+			// Counts from 1 to 3
+			for (int i = 1; i <= 3; i++) {
+				send(player, "Number " + i);
+			}
+
+			// Goes through a list
+			for (String word : List.of("red", "green", "blue")) {
+				send(player, shout(word));
+			}
+		});
+	}
+
+	// Your own method, like a function in Skript
+	private String shout(String text) {
+		return text.toUpperCase() + "!!!";
+	}
+}
+```
+
+## jsk
+
+<!-- search: reload enable disable list save command folder permission admin off -->
+
+You need the permission `jskript.admin` for these commands. Operators have it. `/jskript` works too.
+
+| Command | What it does |
+|---|---|
+| `/jsk reload <script>` | Loads a new script, or loads a script again after you changed it |
+| `/jsk reload all` | Does that for every script |
+| `/jsk enable <script>` | Turns a disabled script on |
+| `/jsk disable <script>` | Turns a script off |
+| `/jsk list` | Shows which scripts run, which have an error and which are off |
+| `/jsk save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
+
+A script is off when its name, or the name of its folder, starts with `-`. Disabling a script puts that in front of its name.
+
+Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/jsk reload parkour` is enough when there's only one with that name.
+
+To remove a script, delete its file and use `/jsk reload` one more time.
+
+## autocomplete
+
+<!-- search: ide intellij idea vscode editor gradle suggestions -->
+
+Any text editor works. An IDE like [IntelliJ IDEA](https://www.jetbrains.com/idea/) also suggests what you can type and shows mistakes right away. For that, save this as `plugins/JSkript/build.gradle` and open the `JSkript` folder in the IDE. It needs [Gradle](https://gradle.org), and most IDEs bring that along.
+
+```gradle build.gradle
+plugins {
+	id 'java'
+}
+
+repositories {
+	maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+	compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
+	compileOnly fileTree('..') { include 'JSkript-*.jar' }
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+sourceSets.main.java.srcDirs = ['scripts']
+```
+
+The IDE doesn't know that JSkript imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.jskript.Script`. It adds them while you type. JSkript doesn't mind those lines.
