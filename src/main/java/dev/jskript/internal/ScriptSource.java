@@ -1,6 +1,10 @@
 package dev.jskript.internal;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -51,10 +55,8 @@ public final class ScriptSource {
 			"java.util.TreeMap",
 			"java.util.UUID");
 
-	private static final String IMPORTS = Stream
-			.concat(WILDCARD_IMPORTS.stream().map(name -> name + ".*"), SINGLE_IMPORTS.stream())
-			.map(name -> "import " + name + "; ")
-			.collect(Collectors.joining());
+	private static final Pattern PACKAGE = Pattern.compile("package\\s");
+	private static final Pattern IMPORT = Pattern.compile("import\\s[^;]*?([\\w$*]+)\\s*;");
 
 	private final String name;
 	private final String addedInFront;
@@ -64,7 +66,7 @@ public final class ScriptSource {
 	private ScriptSource(String name, String text) {
 		this.name = name;
 		this.text = text.startsWith("\uFEFF") ? text.substring(1) : text;
-		this.addedInFront = hasPackage(this.text) ? "" : IMPORTS;
+		this.addedInFront = importsFor(this.text, className());
 		this.lines = this.text.split("\r\n|\r|\n", -1);
 	}
 
@@ -73,22 +75,34 @@ public final class ScriptSource {
 		return new ScriptSource(name, text);
 	}
 
-	/** Imports have to come after a package line, so a file that has one brings its own. */
-	private static boolean hasPackage(String text) {
-		int i = 0;
-		while (i < text.length()) {
-			if (Character.isWhitespace(text.charAt(i))) {
-				i++;
-			} else if (text.startsWith("//", i)) {
-				i = endOf("\n", text, i);
-			} else if (text.startsWith("/*", i)) {
-				i = endOf("*/", text, i + 2);
-			} else {
-				int end = i + "package".length();
-				return text.startsWith("package", i) && end < text.length() && Character.isWhitespace(text.charAt(end));
-			}
+	private static String importsFor(String text, String className) {
+		int start = skipComments(text, 0);
+		// Imports have to come after a package line, so a file that has one brings its own.
+		if (PACKAGE.matcher(text).region(start, text.length()).lookingAt()) return "";
+
+		// Java doesn't allow importing two classes with the same name, or one with the name of the script.
+		Set<String> taken = new HashSet<>(Set.of(className));
+		Matcher statement = IMPORT.matcher(text);
+		for (int i = start; statement.region(i, text.length()).lookingAt(); i = skipComments(text, statement.end())) {
+			taken.add(statement.group(1));
 		}
-		return false;
+		return Stream.concat(
+				WILDCARD_IMPORTS.stream().map(name -> name + ".*"),
+				SINGLE_IMPORTS.stream().filter(name -> !taken.contains(name.substring(name.lastIndexOf('.') + 1))))
+				.map(name -> "import " + name + "; ")
+				.collect(Collectors.joining());
+	}
+
+	/** The next place at or after this one that has code. */
+	private static int skipComments(String text, int from) {
+		int i = from;
+		while (i < text.length()) {
+			if (Character.isWhitespace(text.charAt(i))) i++;
+			else if (text.startsWith("//", i)) i = endOf("\n", text, i);
+			else if (text.startsWith("/*", i)) i = endOf("*/", text, i + 2);
+			else break;
+		}
+		return i;
 	}
 
 	private static int endOf(String what, String text, int from) {

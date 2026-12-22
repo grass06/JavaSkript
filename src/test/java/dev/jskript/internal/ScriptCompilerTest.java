@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.jskript.TestClasspath;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,19 @@ class ScriptCompilerTest {
 				""");
 		assertTrue(result.ok(), result.errors().toString());
 		assertEquals(Set.of("Greeter"), result.classes().keySet());
+	}
+
+	@Test
+	void ownNamesWinFromTheAutoImports() {
+		for (String text : List.of(
+				"public class Random extends Script { public void load() { log(new java.util.Random().nextInt()); } }",
+				"public class Player extends Script { public void load() { Player me = this; } }",
+				"import java.util.Vector;\nimport  static java.lang.Math.max ;\npublic class Uses { Vector<String> all = new Vector<>(max(1, 2)); }",
+				"import java.util.*;\npublic class Uses { Vector v = new Vector(1, 2, 3); Set<Entity> all = new TreeSet<>(); }",
+				"public class Uses { Vector v = new Vector(1, 2, 3); /* import java.awt.List; */ List<Vector> all = List.of(v); }")) {
+			String name = text.replaceFirst("(?s).*?public class (\\w+).*", "$1");
+			assertEquals(List.of(), compile(name, text).errors(), text);
+		}
 	}
 
 	@Test
