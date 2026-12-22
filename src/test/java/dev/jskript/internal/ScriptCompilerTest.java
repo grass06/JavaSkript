@@ -31,10 +31,45 @@ class ScriptCompilerTest {
 	}
 
 	@Test
+	void commonClassesNeedNoImport() {
+		CompileResult result = compile("Common", """
+				public class Common extends Script {
+					private final Map<UUID, Instant> seen = new ConcurrentHashMap<>();
+
+					@Override
+					public void load() {
+						on(AsyncChatEvent.class, event -> seen.put(event.getPlayer().getUniqueId(), Instant.now()));
+						on(PlayerJumpEvent.class, event -> event.setCancelled(true));
+						ItemStack sword = new ItemStack(Material.DIAMOND_SWORD);
+						sword.addEnchantment(Enchantment.SHARPNESS, 5);
+						sword.editMeta(ItemMeta.class, meta -> {
+							meta.displayName(Component.text("Sword", NamedTextColor.GOLD, TextDecoration.BOLD));
+							meta.getPersistentDataContainer().set(new NamespacedKey(plugin(), "id"), PersistentDataType.INTEGER, 1);
+						});
+						Consumer<Player> welcome = player -> {
+							player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(40);
+							player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20, 1));
+							player.showTitle(Title.title(text("hi"), text(""), Title.Times.times(Duration.ZERO, Duration.ofSeconds(1), Duration.ZERO)));
+							Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
+							Team team = board.registerNewTeam("red");
+						};
+						BlockData stone = Material.STONE.createBlockData();
+						BoundingBox box = BoundingBox.of(new Vector(0, 0, 0), new Vector(1, 1, 1));
+						List<String> names = Stream.of("b", "a").sorted(Comparator.naturalOrder()).collect(Collectors.toList());
+						int roll = ThreadLocalRandom.current().nextInt(6) + new Random().nextInt(6);
+					}
+				}
+				""");
+		assertEquals(List.of(), result.errors());
+	}
+
+	@Test
 	void ownNamesWinFromTheAutoImports() {
 		for (String text : List.of(
 				"public class Random extends Script { public void load() { log(new java.util.Random().nextInt()); } }",
 				"public class Player extends Script { public void load() { Player me = this; } }",
+				"public class Arena extends Script { public void load() { log(new Random().roll()); } }\nclass Random { int roll() { return 4; } }",
+				"public class Maths extends Script { public void load() { log(new Vector(1).size()); } }\nrecord Vector(int size) {}",
 				"import java.util.Vector;\nimport  static java.lang.Math.max ;\npublic class Uses { Vector<String> all = new Vector<>(max(1, 2)); }",
 				"import java.util.*;\npublic class Uses { Vector v = new Vector(1, 2, 3); Set<Entity> all = new TreeSet<>(); }",
 				"public class Uses { Vector v = new Vector(1, 2, 3); /* import java.awt.List; */ List<Vector> all = List.of(v); }")) {
@@ -109,6 +144,13 @@ class ScriptCompilerTest {
 	void publicClassMustMatchTheFileName() {
 		String message = compile("Wrong", "public class Other {}").errors().getFirst().message();
 		assertTrue(message.contains("should be declared in a file named Other.java"), message);
+	}
+
+	@Test
+	void saysSoWhenTheCompilerCrashes() {
+		String deep = "(".repeat(20000) + "1" + ")".repeat(20000);
+		assertEquals(List.of(new CompileError(0, 0, "the compiler crashed on this script. The console says why.", "")),
+				compile("Deep", "public class Deep { Object o = " + deep + "; }").errors());
 	}
 
 	@Test

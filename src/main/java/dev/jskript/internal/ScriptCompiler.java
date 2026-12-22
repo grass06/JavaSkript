@@ -26,6 +26,8 @@ import javax.tools.ToolProvider;
 /** Compiles scripts in memory with the compiler that comes with the JDK the server runs on. */
 public final class ScriptCompiler implements AutoCloseable {
 	private static final List<String> OPTIONS = List.of("-g", "-proc:none", "-nowarn", "-Xlint:none");
+	private static final CompileError CRASH =
+			new CompileError(0, 0, "the compiler crashed on this script. The console says why.", "");
 
 	private final JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
 	/** Shared by all compiles, so that the jars are only opened once. */
@@ -54,6 +56,8 @@ public final class ScriptCompiler implements AutoCloseable {
 				.map(problem -> toError(problem, source))
 				.toList();
 		if (compiled) return new CompileResult(output.classes(), List.of());
+		// A crash isn't in the list of problems. The compiler writes those to the console itself.
+		if (errors.isEmpty()) errors = List.of(CRASH);
 		return new CompileResult(Map.of(), errors);
 	}
 

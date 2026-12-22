@@ -1,6 +1,5 @@
 package dev.jskript.internal;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -13,50 +12,58 @@ import java.util.stream.Stream;
  * on the first line so that line numbers stay the same.
  */
 public final class ScriptSource {
+	/** Everything in these packages. */
 	public static final List<String> WILDCARD_IMPORTS = List.of(
 			"org.bukkit",
+			"org.bukkit.attribute",
 			"org.bukkit.block",
 			"org.bukkit.command",
+			"org.bukkit.enchantments",
 			"org.bukkit.entity",
 			"org.bukkit.event",
 			"org.bukkit.event.block",
+			"org.bukkit.event.command",
+			"org.bukkit.event.enchantment",
 			"org.bukkit.event.entity",
+			"org.bukkit.event.hanging",
 			"org.bukkit.event.inventory",
 			"org.bukkit.event.player",
+			"org.bukkit.event.raid",
 			"org.bukkit.event.server",
+			"org.bukkit.event.vehicle",
+			"org.bukkit.event.weather",
 			"org.bukkit.event.world",
 			"org.bukkit.inventory",
+			"org.bukkit.inventory.meta",
+			"org.bukkit.persistence",
 			"org.bukkit.potion",
+			"org.bukkit.scoreboard",
+			"org.bukkit.util",
+			"io.papermc.paper.event.player",
+			"com.destroystokyo.paper.event.player",
 			"net.kyori.adventure.text",
+			"net.kyori.adventure.text.format",
+			"net.kyori.adventure.title",
+			"java.time",
+			"java.util",
+			"java.util.concurrent",
+			"java.util.function",
+			"java.util.stream",
 			"dev.jskript");
 
-	/** Imported one by one: java.util has its own Vector, and org.bukkit.util its own Consumer. */
+	/** Single classes: they say which one a name is when two of the packages have it, or their package has too many. */
 	public static final List<String> SINGLE_IMPORTS = List.of(
-			"org.bukkit.util.BlockVector",
-			"org.bukkit.util.BoundingBox",
-			"org.bukkit.util.RayTraceResult",
+			"org.bukkit.block.data.BlockData",
+			"org.bukkit.event.player.PlayerRecipeBookClickEvent",
+			"org.bukkit.inventory.meta.Damageable",
 			"org.bukkit.util.Vector",
-			"java.util.ArrayDeque",
-			"java.util.ArrayList",
-			"java.util.Arrays",
-			"java.util.Collection",
-			"java.util.Collections",
-			"java.util.Deque",
-			"java.util.HashMap",
-			"java.util.HashSet",
-			"java.util.Iterator",
-			"java.util.LinkedHashMap",
-			"java.util.List",
-			"java.util.Map",
-			"java.util.Objects",
-			"java.util.Optional",
-			"java.util.Random",
-			"java.util.Set",
-			"java.util.TreeMap",
-			"java.util.UUID");
+			"net.kyori.adventure.bossbar.BossBar",
+			"java.util.Comparator",
+			"java.util.function.Consumer");
 
 	private static final Pattern PACKAGE = Pattern.compile("package\\s");
 	private static final Pattern IMPORT = Pattern.compile("import\\s[^;]*?([\\w$*]+)\\s*;");
+	private static final Pattern TYPE = Pattern.compile("\\b(?:class|interface|enum|record)\\s+(\\w+)");
 
 	private final String name;
 	private final String addedInFront;
@@ -66,7 +73,7 @@ public final class ScriptSource {
 	private ScriptSource(String name, String text) {
 		this.name = name;
 		this.text = text.startsWith("\uFEFF") ? text.substring(1) : text;
-		this.addedInFront = importsFor(this.text, className());
+		this.addedInFront = importsFor(this.text);
 		this.lines = this.text.split("\r\n|\r|\n", -1);
 	}
 
@@ -75,13 +82,13 @@ public final class ScriptSource {
 		return new ScriptSource(name, text);
 	}
 
-	private static String importsFor(String text, String className) {
+	private static String importsFor(String text) {
 		int start = skipComments(text, 0);
 		// Imports have to come after a package line, so a file that has one brings its own.
 		if (PACKAGE.matcher(text).region(start, text.length()).lookingAt()) return "";
 
-		// Java doesn't allow importing two classes with the same name, or one with the name of the script.
-		Set<String> taken = new HashSet<>(Set.of(className));
+		// Java doesn't allow importing two classes with the same name, or one with a name the script uses itself.
+		Set<String> taken = TYPE.matcher(text).results().map(type -> type.group(1)).collect(Collectors.toSet());
 		Matcher statement = IMPORT.matcher(text);
 		for (int i = start; statement.region(i, text.length()).lookingAt(); i = skipComments(text, statement.end())) {
 			taken.add(statement.group(1));
