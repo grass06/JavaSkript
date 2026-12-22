@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -349,15 +350,48 @@ class ServerE2ETest {
 		Files.delete(scripts.resolve("Vars.java"));
 		Files.createDirectory(scripts.resolve("examples"));
 		Map<String, String> examples = Examples.all();
+		// It uses LuckPerms, which isn't on this server.
+		examples.remove("Rank");
 		for (Map.Entry<String, String> example : examples.entrySet()) script("examples/" + example.getKey(), example.getValue());
 		server.send("jsk reload all");
 		String result = server.waitFor("]: Reloaded ");
 		assertTrue(Pattern.compile("Reloaded " + (examples.size() + 1) + " scripts in \\d+ ms\\.$").matcher(result).find(), result);
 	}
 
+	/** The ones that aren't only for players. If one of them fails, the last test finds it in the log. */
 	@Test
 	@Order(18)
-	void nothingUnexpectedWasLogged() throws InterruptedException {
+	void commandsOfExamplesRun() throws IOException {
+		String examples = String.join("\n", Examples.all().values());
+		List<String> commands = Pattern.compile("(?<![.\\w])command\\(\"(\\w+)\"").matcher(examples).results()
+				.map(found -> found.group(1)).distinct().toList();
+		assertTrue(commands.size() > 20, commands.toString());
+		for (String command : commands) assertFalse(String.join("\n", server.run(command)).contains("Unknown or incomplete command"), command);
+		// It takes 5 seconds, and in that time the timers of the other examples run too.
+		server.send("start");
+		server.waitFor("Go!");
+	}
+
+	@Test
+	@Order(19)
+	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
+		List<Examples.Mistake> mistakes = Examples.mistakes();
+		assertTrue(mistakes.size() > 5, mistakes.toString());
+		for (Examples.Mistake mistake : mistakes) {
+			script("Hello", mistake.code());
+			server.send("jsk reload Hello");
+			Matcher command = Pattern.compile("\\(/(\\w+)\\)").matcher(mistake.says().getFirst());
+			if (command.find()) {
+				server.waitFor("Reloaded Hello in ");
+				server.send(command.group(1));
+			}
+			for (String line : mistake.says()) server.waitFor("[JSkript] " + line);
+		}
+	}
+
+	@Test
+	@Order(20)
+	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();
 		List<String> scriptErrors = new ArrayList<>();
@@ -366,20 +400,27 @@ class ServerE2ETest {
 			if (entry.contains(start)) {
 				String firstLine = after(start, entry).lines().findFirst().orElseThrow();
 				if (!firstLine.startsWith(" ")) scriptErrors.add(firstLine);
+			} else if (entry.contains("failed main thread check: entity add")) {
+				// Paper's own word about the mistake with async in the docs.
+				continue;
 			} else if (entry.contains("ERROR]") || entry.contains("Exception")
 					|| (entry.contains("WARN]") && entry.contains("JSkript") && !entry.contains("1 failed: Vars."))) {
 				problems.add(entry);
 			}
 		}
 		assertEquals(List.of(), problems);
-		assertEquals(List.of(
+		List<String> expected = new ArrayList<>(List.of(
 				"Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"",
 				"Main.java line 15: cannot find symbol: method lgo(String)",
 				"Error in Main.java line 8 (load): ArithmeticException: / by zero",
 				"Error in Half.java line 8 (load): NullPointerException: Cannot invoke \"org.bukkit.World.getSpawnLocation()\""
 						+ " because the return value of \"Half.world(String)\" is null",
 				"Vars.java line 1: reached end of file while parsing",
-				"Vars.java line 1: reached end of file while parsing"), scriptErrors);
+				"Vars.java line 1: reached end of file while parsing"));
+		for (Examples.Mistake mistake : Examples.mistakes()) {
+			expected.addAll(mistake.says().stream().filter(line -> !line.startsWith(" ")).toList());
+		}
+		assertEquals(expected, scriptErrors);
 	}
 
 	/** Puts stack traces with the line they belong to. */

@@ -14,7 +14,7 @@ class ExamplesTest {
 	@Test
 	void everyExampleCompiles() throws IOException {
 		Map<String, String> examples = Examples.all();
-		assertTrue(examples.keySet().containsAll(List.of("Welcome", "Hello")), examples.keySet().toString());
+		assertTrue(examples.keySet().containsAll(List.of("Welcome", "Hello", "EveryEvent")), examples.keySet().toString());
 		try (ScriptCompiler compiler = new ScriptCompiler(TestClasspath.paths())) {
 			examples.forEach((name, code) -> assertEquals(List.of(), compiler.compile(ScriptSource.of(name, code)).errors(), name));
 		}
