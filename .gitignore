@@ -1,0 +1,6 @@
+.gradle/
+build/
+.e2e-cache/
+.idea/
+.vscode/
+*.iml
