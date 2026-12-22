@@ -15,9 +15,9 @@ import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
-/** Another plugin on the server: scripts use its class and take its command. */
+/** Other plugins on the server: scripts use their classes and take a command from one. */
 final class HelperPlugin {
-	private static final String CODE = """
+	private static final String PLUGIN = """
 			package e2e.helper;
 
 			public class E2EHelper extends org.bukkit.plugin.java.JavaPlugin {
@@ -39,17 +39,37 @@ final class HelperPlugin {
 			  helpercmd: {}
 			""";
 
+	/** Paper keeps plugins of this kind apart from each other. */
+	private static final String PAPER_PLUGIN = """
+			package e2e.paperhelper;
+
+			public class E2EPaperHelper extends org.bukkit.plugin.java.JavaPlugin {
+				public static String greet(String name) { return "hello " + name + " from the Paper helper"; }
+			}
+			""";
+	private static final String PAPER_PLUGIN_YML = """
+			name: E2EPaperHelper
+			version: '1'
+			main: e2e.paperhelper.E2EPaperHelper
+			api-version: '26.2'
+			""";
+
 	private HelperPlugin() {}
 
-	static void writeTo(Path plugins) throws IOException {
+	static void writeBothTo(Path plugins) throws IOException {
+		write(plugins.resolve("E2EHelper.jar"), "E2EHelper", PLUGIN, "plugin.yml", PLUGIN_YML);
+		write(plugins.resolve("E2EPaperHelper.jar"), "E2EPaperHelper", PAPER_PLUGIN, "paper-plugin.yml", PAPER_PLUGIN_YML);
+	}
+
+	private static void write(Path file, String className, String code, String ymlName, String yml) throws IOException {
 		try (ScriptCompiler compiler = new ScriptCompiler(TestClasspath.paths());
-				JarOutputStream jar = new JarOutputStream(Files.newOutputStream(plugins.resolve("E2EHelper.jar")))) {
-			CompileResult result = compiler.compile(ScriptSource.of("E2EHelper", CODE));
+				JarOutputStream jar = new JarOutputStream(Files.newOutputStream(file))) {
+			CompileResult result = compiler.compile(ScriptSource.of(className, code));
 			assertEquals(List.of(), result.errors());
 			for (Map.Entry<String, byte[]> type : result.classes().entrySet()) {
 				add(jar, type.getKey().replace('.', '/') + ".class", type.getValue());
 			}
-			add(jar, "plugin.yml", PLUGIN_YML.getBytes(StandardCharsets.UTF_8));
+			add(jar, ymlName, yml.getBytes(StandardCharsets.UTF_8));
 		}
 	}
 

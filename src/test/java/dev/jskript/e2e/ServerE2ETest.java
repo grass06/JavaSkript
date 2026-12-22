@@ -52,7 +52,7 @@ class ServerE2ETest {
 		server = new PaperServer(cache.resolve("server-" + version), PaperDownload.get(version, cache));
 		server.reset();
 		Files.copy(Path.of(System.getProperty("jskript.jar")), server.plugins().resolve("JSkript.jar"));
-		HelperPlugin.writeTo(server.plugins());
+		HelperPlugin.writeBothTo(server.plugins());
 		scripts = server.plugins().resolve("JSkript/scripts");
 		server.start();
 	}
@@ -125,11 +125,13 @@ class ServerE2ETest {
 	void scriptsCanUseTheServerAndOtherPlugins() throws IOException {
 		script("Uses", """
 				import e2e.helper.E2EHelper;
+				import e2e.paperhelper.E2EPaperHelper;
 
 				public class Uses extends Script {
 					@Override
 					public void load() {
 						log(E2EHelper.greet("scripts"));
+						log(E2EPaperHelper.greet("scripts"));
 						log("world " + world("world").getName() + ", " + players().size() + " players, plugin " + plugin().getName());
 						log("inside the server: " + net.minecraft.server.MinecraftServer.getServer().getPlayerCount());
 						broadcast("<red>every<bold>one");
@@ -140,6 +142,7 @@ class ServerE2ETest {
 				""");
 		server.send("jsk reload uses");
 		server.waitFor("[Uses] hello scripts from the helper");
+		server.waitFor("[Uses] hello scripts from the Paper helper");
 		server.waitFor("[Uses] world world, 0 players, plugin JSkript");
 		server.waitFor("[Uses] inside the server: 0");
 		server.waitFor("everyone");
@@ -330,6 +333,16 @@ class ServerE2ETest {
 
 	@Test
 	@Order(16)
+	void worksAfterBukkitsReload() {
+		server.send("bukkit:reload confirm");
+		server.waitFor("[Main] v4 unloaded");
+		server.waitFor("Loaded 1 script in ");
+		server.waitFor("Reload complete.");
+		assertEquals(List.of("v4 event saw e2e x", "v4 command got x"), loggedBy("Main", server.run("e2e x")));
+	}
+
+	@Test
+	@Order(17)
 	void nothingUnexpectedWasLogged() throws InterruptedException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();
@@ -339,7 +352,8 @@ class ServerE2ETest {
 			if (entry.contains(start)) {
 				String firstLine = after(start, entry).lines().findFirst().orElseThrow();
 				if (!firstLine.startsWith(" ")) scriptErrors.add(firstLine);
-			} else if (entry.contains("ERROR]") || entry.contains("Exception") || (entry.contains("WARN]") && entry.contains("JSkript"))) {
+			} else if (entry.contains("ERROR]") || entry.contains("Exception")
+					|| (entry.contains("WARN]") && entry.contains("JSkript") && !entry.contains("1 failed: Vars."))) {
 				problems.add(entry);
 			}
 		}
@@ -350,6 +364,7 @@ class ServerE2ETest {
 				"Error in Main.java line 8 (load): ArithmeticException: / by zero",
 				"Error in Half.java line 8 (load): NullPointerException: Cannot invoke \"org.bukkit.World.getSpawnLocation()\""
 						+ " because the return value of \"Half.world(String)\" is null",
+				"Vars.java line 1: reached end of file while parsing",
 				"Vars.java line 1: reached end of file while parsing"), scriptErrors);
 	}
 
