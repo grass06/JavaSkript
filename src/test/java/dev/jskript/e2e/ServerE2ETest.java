@@ -1,0 +1,393 @@
+package dev.jskript.e2e;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+
+/** Uses JSkript on a real server, the way an admin does. The tests share the server and run in order. */
+@Tag("e2e")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ServerE2ETest {
+	private static final String MAIN = """
+			public class Main extends Script {
+				@Override
+				public void load() {
+					command("e2e", (sender, args) -> log("v1 command got " + String.join("+", args))).aliases("e2ealias");
+					command("e2efail", (sender, args) -> {
+						Integer.parseInt(args[0]);
+					});
+					on(ServerCommandEvent.class, event -> {
+						if (event.getCommand().startsWith("e2e ")) log("v1 event saw " + event.getCommand());
+					});
+				}
+
+				@Override
+				public void unload() {
+					log("v1 unloaded");
+				}
+			}
+			""";
+
+	private static PaperServer server;
+	private static Path scripts;
+
+	@BeforeAll
+	static void startServer() throws Exception {
+		String version = System.getProperty("jskript.paper");
+		Path cache = Path.of(".e2e-cache");
+		server = new PaperServer(cache.resolve("server-" + version), PaperDownload.get(version, cache));
+		server.reset();
+		Files.copy(Path.of(System.getProperty("jskript.jar")), server.plugins().resolve("JSkript.jar"));
+		HelperPlugin.writeTo(server.plugins());
+		scripts = server.plugins().resolve("JSkript/scripts");
+		server.start();
+	}
+
+	@AfterAll
+	static void killServer() {
+		if (server != null) server.kill();
+	}
+
+	@Test
+	@Order(1)
+	void theExampleWorksRightAfterInstalling() {
+		assertTrue(server.allLines().stream().anyMatch(line -> line.contains("[JSkript] Loaded 0 scripts in ")));
+		assertTrue(Files.exists(scripts.resolve("-Welcome.java")));
+		assertHas(server.run("jsk list"), "Disabled (1): Welcome");
+
+		server.send("jsk enable Welcome");
+		server.waitFor("Enabled Welcome.");
+		assertHas(server.run("jskript list"), "Loaded (1): Welcome");
+		server.send("countdown 2");
+		server.waitFor("2...");
+		server.waitFor("1...");
+		server.waitFor("Go!");
+		assertHas(server.run("jsk disable Welcome"), "Disabled Welcome.");
+		assertUnknown("countdown 2");
+	}
+
+	@Test
+	@Order(2)
+	void commandsAndEventsWork() throws IOException {
+		load("Main", MAIN);
+		assertEquals(List.of("v1 event saw e2e a b", "v1 command got a+b"), loggedBy("Main", server.run("e2e a b")));
+		assertEquals(List.of("v1 command got c"), loggedBy("Main", server.run("e2ealias c")));
+		assertEquals(List.of("v1 command got d"), loggedBy("Main", server.run("jskript:e2e d")));
+	}
+
+	@Test
+	@Order(3)
+	void tasksWork() throws IOException {
+		script("Tasks", """
+				public class Tasks extends Script {
+					private int runs;
+
+					@Override
+					public void load() {
+						int start = Bukkit.getCurrentTick();
+						later(ticks(3), () -> log("later after " + (Bukkit.getCurrentTick() - start)));
+						every(ticks(5), timer -> {
+							log("every after " + (Bukkit.getCurrentTick() - start));
+							if (++runs == 2) timer.cancel();
+						});
+						async(() -> {
+							boolean onMain = Bukkit.isPrimaryThread();
+							sync(() -> log("async on main thread: " + onMain + ", sync: " + Bukkit.isPrimaryThread()));
+						});
+						later(ticks(20), () -> log("done"));
+					}
+				}
+				""");
+		int before = server.allLines().size();
+		server.send("jsk reload Tasks");
+		server.waitFor("[Tasks] done");
+		List<String> said = loggedBy("Tasks", server.allLines().subList(before, server.allLines().size()));
+		assertTrue(said.remove("async on main thread: false, sync: true"), said.toString());
+		assertEquals(List.of("later after 3", "every after 5", "every after 10", "done"), said);
+	}
+
+	@Test
+	@Order(4)
+	void scriptsCanUseTheServerAndOtherPlugins() throws IOException {
+		script("Uses", """
+				import e2e.helper.E2EHelper;
+
+				public class Uses extends Script {
+					@Override
+					public void load() {
+						log(E2EHelper.greet("scripts"));
+						log("world " + world("world").getName() + ", " + players().size() + " players, plugin " + plugin().getName());
+						log("inside the server: " + net.minecraft.server.MinecraftServer.getServer().getPlayerCount());
+						broadcast("<red>every<bold>one");
+						send(Bukkit.getConsoleSender(), "just <gold>you");
+						console("/say from the script");
+					}
+				}
+				""");
+		server.send("jsk reload uses");
+		server.waitFor("[Uses] hello scripts from the helper");
+		server.waitFor("[Uses] world world, 0 players, plugin JSkript");
+		server.waitFor("[Uses] inside the server: 0");
+		server.waitFor("everyone");
+		server.waitFor("just you");
+		server.waitFor("Reloaded Uses in ");
+		// Chat takes a detour, so it's last.
+		server.waitFor("[Server] from the script");
+	}
+
+	@Test
+	@Order(5)
+	void runtimeErrorsNameTheLineAndNothingElseBreaks() {
+		List<String> said = server.run("e2efail x");
+		assertHas(said, "Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"");
+		assertHas(said, "at Main.lambda$load$");
+		assertEquals(1, loggedBy("Main", server.run("e2ealias still works")).size());
+	}
+
+	@Test
+	@Order(6)
+	void aCompileErrorKeepsTheOldVersion() throws IOException {
+		script("Main", MAIN.replace("log(\"v1 unloaded\");", "lgo(\"oops\");"));
+		server.send("jsk reload Main");
+		server.waitFor("Main.java line 15: cannot find symbol: method lgo(String)");
+		server.waitFor("    lgo(\"oops\");");
+		server.waitFor("    ^");
+		server.waitFor("Main didn't reload (1 error); the old version is still running.");
+		assertEquals(List.of("v1 command got x"), loggedBy("Main", server.run("e2ealias x")));
+		assertHas(server.run("jsk list"), "(the old version is running)");
+	}
+
+	@Test
+	@Order(7)
+	void aFailingLoadBringsTheOldVersionBack() throws IOException {
+		script("Main", MAIN.replace("v1", "v2").replace("on(ServerCommandEvent.class", "int boom = 1 / 0;\n\t\ton(ServerCommandEvent.class"));
+		server.send("jsk reload Main");
+		server.waitFor("[Main] v1 unloaded");
+		server.waitFor("Error in Main.java line 8 (load): ArithmeticException: / by zero");
+		server.waitFor("Main failed to load; the old version was loaded again.");
+		assertEquals(List.of("v1 event saw e2e x", "v1 command got x"), loggedBy("Main", server.run("e2e x")));
+	}
+
+	@Test
+	@Order(8)
+	void aReloadReplacesEverything() throws IOException {
+		load("Main", MAIN.replace("v1", "v3"));
+		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
+	}
+
+	@Test
+	@Order(9)
+	void aScriptThatNeverLoadsLeavesNothing() throws IOException {
+		script("Half", """
+				public class Half extends Script {
+					@Override
+					public void load() {
+						command("half", (sender, args) -> log("half ran"));
+						on(ServerCommandEvent.class, event -> log("half heard"));
+						every(1, () -> log("half ticked"));
+						later(1, () -> { throw new IllegalStateException("later"); });
+						world("nowhere").getSpawnLocation();
+					}
+				}
+				""");
+		server.send("jsk reload Half");
+		server.waitFor("Error in Half.java line 8 (load): NullPointerException: Cannot invoke \"org.bukkit.World.getSpawnLocation()\"");
+		server.waitFor("Half failed to load.");
+		assertUnknown("half");
+		assertEquals(List.of(), loggedBy("Half", server.allLines()));
+		Files.delete(scripts.resolve("Half.java"));
+	}
+
+	@Test
+	@Order(10)
+	void takenCommandsComeBack() throws IOException {
+		assertHas(server.run("helpercmd"), "the helper's own command");
+		assertHas(server.run("seed"), "Seed: ");
+		load("Takes", """
+				public class Takes extends Script {
+					@Override
+					public void load() {
+						command("helpercmd", (sender, args) -> log("mine now"));
+						command("seed", (sender, args) -> log("no seed"));
+					}
+				}
+				""");
+		assertEquals(List.of("mine now"), loggedBy("Takes", server.run("helpercmd")));
+		assertHas(server.run("e2ehelper:helpercmd"), "the helper's own command");
+		List<String> seed = server.run("seed");
+		assertEquals(List.of("no seed"), loggedBy("Takes", seed));
+		assertFalse(String.join("\n", seed).contains("Seed: "));
+		server.run("jsk disable Takes");
+		assertHas(server.run("helpercmd"), "the helper's own command");
+		assertHas(server.run("seed"), "Seed: ");
+	}
+
+	@Test
+	@Order(11)
+	void commandsSurviveTheServersOwnReload() {
+		server.send("minecraft:reload");
+		server.waitFor("Reloading!");
+		// It finishes on its own time.
+		server.run("say wait");
+		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
+	}
+
+	@Test
+	@Order(12)
+	void disablingRenamesTheFile() {
+		List<String> said = server.run("jsk disable main");
+		assertEquals(List.of("v3 unloaded"), loggedBy("Main", said));
+		assertHas(said, "Disabled Main.");
+		assertTrue(Files.exists(scripts.resolve("-Main.java")) && Files.notExists(scripts.resolve("Main.java")));
+		assertUnknown("e2e x");
+		server.send("jsk enable main");
+		server.waitFor("Enabled Main.");
+		assertEquals(2, loggedBy("Main", server.run("e2e x")).size());
+	}
+
+	@Test
+	@Order(13)
+	void variablesSurviveARestart() throws Exception {
+		script("Vars", """
+				import org.bukkit.enchantments.Enchantment;
+
+				public class Vars extends Script {
+					@Override
+					public void load() {
+						if (!vars.has("test")) {
+							ItemStack sword = new ItemStack(Material.DIAMOND_SWORD, 1);
+							sword.editMeta(meta -> {
+								meta.displayName(text("<red>Excalibur"));
+								meta.addEnchant(Enchantment.SHARPNESS, 5, true);
+							});
+							vars.set("test.item", sword);
+							vars.set("test.place", new Location(world("world"), 1.5, 70, -3, 90, 10));
+							vars.set("test.list", List.of("a", 2, 0.5));
+							vars.set("-memory", new Object());
+						}
+						log("loads " + vars.add("test.loads", 1) + ", memory " + vars.has("-memory"));
+						log("item " + vars.getItemStack("test.item"));
+						log("place " + vars.getLocation("test.place") + " list " + vars.getList("test.list"));
+					}
+				}
+				""");
+		server.send("jsk reload Vars");
+		server.waitFor("[Vars] loads 1, memory true");
+		String item = after("[Vars] ", server.waitFor("[Vars] item "));
+		String place = after("[Vars] ", server.waitFor("[Vars] place "));
+		assertTrue(item.contains("DIAMOND_SWORD") && item.contains("Excalibur"), item);
+		assertTrue(place.contains("x=1.5,y=70.0,z=-3.0") && place.contains("list [a, 2, 0.5]"), place);
+		assertHas(server.run("jsk save"), "Saved the variables.");
+		String saved = Files.readString(server.plugins().resolve("JSkript/variables.yml"));
+		assertTrue(saved.contains("test.loads: 1") && !saved.contains("memory"), saved);
+
+		assertEquals(0, server.stop());
+		assertTrue(server.allLines().stream().anyMatch(line -> line.contains("[Main] v3 unloaded")));
+		server.start();
+		// It printed these before "Done", so look back.
+		List<String> restarted = server.allLines();
+		assertHas(restarted, "[Vars] loads 2, memory false");
+		assertEquals(2, restarted.stream().filter(line -> line.endsWith("[Vars] " + item)).count());
+		assertEquals(2, restarted.stream().filter(line -> line.endsWith("[Vars] " + place)).count());
+	}
+
+	@Test
+	@Order(14)
+	void allScriptsLoadWhenTheServerStarts() {
+		String loaded = server.allLines().stream().filter(line -> line.contains("[JSkript] Loaded ")).toList().getLast();
+		assertTrue(Pattern.compile("Loaded 4 scripts in \\d+ ms\\.$").matcher(loaded).find(), loaded);
+		assertHas(server.run("jsk list"), "Loaded (4): Main, Tasks, Uses, Vars");
+		assertEquals(2, loggedBy("Main", server.run("e2e x")).size());
+	}
+
+	@Test
+	@Order(15)
+	void reloadAllFollowsTheFolder() throws IOException {
+		Files.delete(scripts.resolve("Tasks.java"));
+		Files.delete(scripts.resolve("Uses.java"));
+		script("Vars", "class Vars");
+		script("Main", MAIN.replace("v1", "v4"));
+		server.send("jsk reload all");
+		server.waitFor("Vars.java line 1: reached end of file while parsing");
+		String result = server.waitFor("Reloaded 1 script in ");
+		assertTrue(result.endsWith(" 1 failed: Vars."), result);
+		assertEquals(List.of("v4 event saw e2e x", "v4 command got x"), loggedBy("Main", server.run("e2e x")));
+	}
+
+	@Test
+	@Order(16)
+	void nothingUnexpectedWasLogged() throws InterruptedException {
+		assertEquals(0, server.stop());
+		List<String> problems = new ArrayList<>();
+		List<String> scriptErrors = new ArrayList<>();
+		for (String entry : entries(server.allLines())) {
+			String start = "ERROR]: [JSkript] ";
+			if (entry.contains(start)) {
+				String firstLine = after(start, entry).lines().findFirst().orElseThrow();
+				if (!firstLine.startsWith(" ")) scriptErrors.add(firstLine);
+			} else if (entry.contains("ERROR]") || entry.contains("Exception") || (entry.contains("WARN]") && entry.contains("JSkript"))) {
+				problems.add(entry);
+			}
+		}
+		assertEquals(List.of(), problems);
+		assertEquals(List.of(
+				"Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"",
+				"Main.java line 15: cannot find symbol: method lgo(String)",
+				"Error in Main.java line 8 (load): ArithmeticException: / by zero",
+				"Error in Half.java line 8 (load): NullPointerException: Cannot invoke \"org.bukkit.World.getSpawnLocation()\""
+						+ " because the return value of \"Half.world(String)\" is null",
+				"Vars.java line 1: reached end of file while parsing"), scriptErrors);
+	}
+
+	/** Puts stack traces with the line they belong to. */
+	private static List<String> entries(List<String> lines) {
+		List<String> entries = new ArrayList<>();
+		for (String line : lines) {
+			if (line.startsWith("[") || entries.isEmpty()) entries.add(line);
+			else entries.add(entries.removeLast() + "\n" + line);
+		}
+		return entries;
+	}
+
+	private static void script(String name, String text) throws IOException {
+		Files.writeString(scripts.resolve(name + ".java"), text);
+	}
+
+	private static void load(String name, String text) throws IOException {
+		script(name, text);
+		server.send("jsk reload " + name);
+		server.waitFor("Reloaded " + name + " in ");
+	}
+
+	/** What a script wrote with log(). */
+	private static List<String> loggedBy(String script, List<String> lines) {
+		String start = "[JSkript] [" + script + "] ";
+		return new ArrayList<>(lines.stream().filter(line -> line.contains(start)).map(line -> after(start, line)).toList());
+	}
+
+	private static String after(String start, String line) {
+		return line.substring(line.indexOf(start) + start.length());
+	}
+
+	private static void assertHas(List<String> lines, String text) {
+		assertTrue(lines.stream().anyMatch(line -> line.contains(text)), () -> "No \"" + text + "\" in:\n" + String.join("\n", lines));
+	}
+
+	private static void assertUnknown(String command) {
+		assertHas(server.run(command), "Unknown or incomplete command");
+	}
+}

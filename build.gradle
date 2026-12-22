@@ -64,3 +64,18 @@ test {
 		excludeTags 'e2e'
 	}
 }
+
+tasks.register('e2eTest', Test) {
+	group = 'verification'
+	description = 'Tries the plugin on a real Paper server, 26.3 unless you say -Ppaper=<version>. Accepts the Minecraft EULA.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'e2e'
+	}
+	dependsOn tasks.named('jar')
+	systemProperty 'jskript.jar', tasks.named('jar').get().archiveFile.get().asFile.path
+	systemProperty 'jskript.paper', providers.gradleProperty('paper').getOrElse('26.3')
+	// The server's version can change without anything here changing.
+	outputs.upToDateWhen { false }
+}
