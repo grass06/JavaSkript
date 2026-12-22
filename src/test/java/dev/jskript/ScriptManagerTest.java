@@ -2,15 +2,24 @@ package dev.jskript;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.jskript.ScriptStatus.State;
 import dev.jskript.internal.ScriptCompiler;
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,8 +36,11 @@ class ScriptManagerTest {
 
 	@BeforeEach
 	void setUp() {
-		manager = new ScriptManager(folder, COMPILER, new Variables(), platform, new ErrorReporter(platform, () -> 0),
-				getClass().getClassLoader(), null);
+		manager = manager(folder, getClass().getClassLoader());
+	}
+
+	private ScriptManager manager(Path folder, ClassLoader parent) {
+		return new ScriptManager(folder, COMPILER, new Variables(), platform, new ErrorReporter(platform, () -> 0), parent, null);
 	}
 
 	@AfterAll
@@ -69,6 +81,7 @@ class ScriptManagerTest {
 		assertTrue(logged.contains("Error in Fails.java line 3 (load): NumberFormatException: For input string: \"x\""), logged.toString());
 		assertFalse(logged.toString().contains("never"));
 		assertTrue(logged.getLast().matches("Loaded 2 scripts in \\d+ ms\\. 2 failed: Bad, Fails\\."), logged.getLast());
+		assertEquals(Level.WARNING, platform.logs.getLast().level());
 		assertTrue(manager.isLoaded("Good") && manager.isLoaded("games/Also"));
 		assertFalse(manager.isLoaded("Bad") || manager.isLoaded("Fails") || manager.isLoaded("Off"));
 	}
@@ -293,6 +306,52 @@ class ScriptManagerTest {
 	}
 
 	@Test
+	void anUnexpectedProblemDoesntBlockTheNextReload() throws IOException {
+		// This one doesn't know the class Script, like when a script needs a plugin that's gone.
+		manager = manager(folder, new ClassLoader(null) {});
+		write("A.java", says("A", ""));
+		manager.reload("A", steve.sender());
+		List<String> problem = List.of("A.java: it can't be compiled: java.lang.NoClassDefFoundError: dev/jskript/Script", "A didn't load (1 error).");
+		assertEquals(problem, steve.messages());
+		manager.reload("A", steve.sender());
+		assertEquals(problem, steve.messages().subList(2, 4));
+	}
+
+	@Test
+	void aReloadThatBreaksOffDoesntBlockTheNextOne() throws IOException {
+		write("A.java", says("A", ""));
+		CommandSender gone = (CommandSender) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {CommandSender.class},
+				(proxy, method, args) -> {
+					throw new IllegalStateException("gone");
+				});
+		assertThrows(IllegalStateException.class, () -> manager.reload("A", gone));
+		manager.reload("A", steve.sender());
+		assertMessage("Reloaded A in \\d+ ms\\.");
+	}
+
+	@Test
+	void goodNewsIsGreenAndBadNewsIsRed() throws IOException {
+		write("A.java", says("A", ""));
+		manager.reload("A", steve.sender());
+		manager.reload("B", steve.sender());
+		assertEquals(List.of(NamedTextColor.GREEN, NamedTextColor.RED), steve.received.stream().map(Component::color).toList());
+	}
+
+	@Test
+	void namesThatOnlyDifferInCaseNeedTheExactOne() throws IOException {
+		// On Windows a folder can't have both files, but a zip can.
+		try (FileSystem zip = FileSystems.newFileSystem(folder.resolve("scripts.zip"), Map.of("create", "true"))) {
+			manager = manager(zip.getPath("/"), getClass().getClassLoader());
+			Files.writeString(zip.getPath("/Shop.java"), says("Shop", "upper"));
+			Files.writeString(zip.getPath("/shop.java"), says("shop", "lower"));
+			manager.reload("shop", steve.sender());
+			assertMessage("Reloaded shop in \\d+ ms\\.");
+			manager.reload("SHOP", steve.sender());
+			assertEquals("SHOP could mean Shop or shop. Use the full name.", steve.messages().getLast());
+		}
+	}
+
+	@Test
 	void unknownNamesAreReported() {
 		manager.reload("Nope", steve.sender());
 		manager.disable("Nope", steve.sender());
@@ -347,6 +406,27 @@ class ScriptManagerTest {
 	}
 
 	@Test
+	void anOldProblemGoesAwayWithItsFile() throws IOException {
+		for (String name : List.of("Deleted", "Disabled", "Dropped")) write(name + ".java", says(name, ""));
+		manager.loadAll();
+		for (String name : List.of("Deleted", "Disabled", "Dropped")) write(name + ".java", "class");
+		manager.reloadAll(null);
+		assertEquals(List.of(State.FAILED, State.FAILED, State.FAILED), manager.status().stream().map(ScriptStatus::state).toList());
+
+		// Reloading everything goes first, because it would hide it when the other two don't forget.
+		Files.delete(folder.resolve("Dropped.java"));
+		manager.reloadAll(null);
+		Files.delete(folder.resolve("Deleted.java"));
+		manager.reload("Deleted", null);
+		manager.disable("Disabled", null);
+
+		// Now someone puts good versions back by hand.
+		Files.delete(folder.resolve("-Disabled.java"));
+		for (String name : List.of("Deleted", "Disabled", "Dropped")) write(name + ".java", says(name, ""));
+		assertEquals(List.of(State.NEW, State.NEW, State.NEW), manager.status().stream().map(ScriptStatus::state).toList());
+	}
+
+	@Test
 	void aReloadShowsRuntimeErrorsAgain() throws IOException {
 		write("Fails.java", script("Fails", "on(TestEvent.class, event -> { throw new IllegalStateException(\"x\"); });"));
 		manager.loadAll();
@@ -362,11 +442,14 @@ class ScriptManagerTest {
 	void unloadAllCleansUp() throws IOException {
 		write("A.java", script("A", "on(TestEvent.class, event -> {}); command(\"a\", (sender, args) -> {}); every(1, () -> {});"));
 		write("B.java", "class B extends Script { public void load() {} public void unload() { log(\"bye\"); } }");
+		write("C.java", "class C extends Script { public void load() {} public void unload() { log(\"bye\"); } }");
 		manager.loadAll();
+		assertEquals(Level.INFO, platform.logs.getLast().level());
 		manager.unloadAll();
 		assertEquals(List.of(), platform.listeners);
 		assertEquals(List.of(), platform.commands);
-		assertEquals("[B] bye", platform.logged().getLast());
+		// The one that loaded last goes first.
+		assertEquals(List.of("[C] bye", "[B] bye"), platform.logged().subList(1, 3));
 		platform.tick(1);
 		assertEquals(List.of(), platform.tasks);
 		assertFalse(manager.isLoaded("A") || manager.isLoaded("B"));
