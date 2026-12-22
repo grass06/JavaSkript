@@ -113,9 +113,11 @@ public final class ScriptSource {
 		return addedInFront + text;
 	}
 
-	/** How many characters the compiler sees in front of the script's own text on this line. */
-	public int columnShift(int line) {
-		return line == 1 ? addedInFront.length() : 0;
+	/** The column in the file, counted from 1, of a position in the compiled text. A tab counts as one character. */
+	public int columnAt(int position) {
+		int inFile = Math.max(0, position - addedInFront.length());
+		int before = Math.max(text.lastIndexOf('\n', inFile - 1), text.lastIndexOf('\r', inFile - 1));
+		return inFile - before;
 	}
 
 	/** A line of the file, counted from 1. Empty when there's no such line. */

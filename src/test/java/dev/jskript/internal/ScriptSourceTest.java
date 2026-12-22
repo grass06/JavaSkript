@@ -17,8 +17,16 @@ class ScriptSourceTest {
 		assertTrue(compiled.get(0).startsWith("import org.bukkit.*;"), compiled.get(0));
 		assertTrue(compiled.get(0).endsWith(firstLine), compiled.get(0));
 		assertEquals("}", compiled.get(1));
-		assertEquals(compiled.get(0).length() - firstLine.length(), source.columnShift(1));
-		assertEquals(0, source.columnShift(2));
+	}
+
+	@Test
+	void columnsCountTheScriptsOwnCharacters() {
+		ScriptSource source = ScriptSource.of("A", "class A {\n\t\tint x;\r\n}");
+		String compiled = source.compiledText();
+		assertEquals(1, source.columnAt(compiled.indexOf("class A")));
+		assertEquals(7, source.columnAt(compiled.indexOf("A {")));
+		assertEquals(3, source.columnAt(compiled.indexOf("int x")));
+		assertEquals(1, source.columnAt(compiled.lastIndexOf("}")));
 	}
 
 	@Test
@@ -26,9 +34,9 @@ class ScriptSourceTest {
 		for (String text : List.of("package a;\nclass B {}\n", "// note\n/* more\n */ package a;\nclass B {}\n")) {
 			ScriptSource source = ScriptSource.of("B", text);
 			assertEquals(text, source.compiledText());
-			assertEquals(0, source.columnShift(1));
+			assertEquals(1, source.columnAt(0));
 		}
-		assertTrue(ScriptSource.of("B", "packageInfo x;").columnShift(1) > 0, "only the word package counts");
+		assertTrue(ScriptSource.of("B", "packageInfo x;").compiledText().startsWith("import "), "only the word package counts");
 	}
 
 	@Test
