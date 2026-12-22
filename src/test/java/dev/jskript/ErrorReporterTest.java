@@ -1,0 +1,150 @@
+package dev.jskript;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import dev.jskript.internal.CompileError;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.junit.jupiter.api.Test;
+
+class ErrorReporterTest {
+	private static final String LINE = "\t\tevent.getPlayer().sendMesage(\"hi\");";
+	private static final CompileError TYPO =
+			new CompileError(12, LINE.indexOf(".sendMesage") + 1, "cannot find symbol: method sendMesage(String)", LINE);
+
+	private final FakePlatform platform = new FakePlatform();
+	private long now = 1_000_000;
+	private final ErrorReporter reporter = new ErrorReporter(platform, () -> now);
+
+	@Test
+	void formatsACompileErrorWithACaret() {
+		assertEquals(List.of(
+				"Welcome.java line 12: cannot find symbol: method sendMesage(String)",
+				"    event.getPlayer().sendMesage(\"hi\");",
+				"                     ^"), ErrorReporter.formatCompileError("Welcome.java", TYPO));
+	}
+
+	@Test
+	void tabsInsideALineKeepTheCaretInPlace() {
+		assertEquals(List.of("A.java line 1: x", "    int a = b;", "            ^"),
+				ErrorReporter.formatCompileError("A.java", new CompileError(1, 10, "x", "\tint\ta = b;")));
+	}
+
+	@Test
+	void noPositionMeansNoLineNumber() {
+		assertEquals(List.of("Welcome.java: something is off"),
+				ErrorReporter.formatCompileError("Welcome.java", new CompileError(0, 0, "something is off", "")));
+	}
+
+	@Test
+	void formatsRuntimeErrors() {
+		Throwable error = new IllegalStateException("no\n  world");
+		assertEquals("Error in Welcome.java line 12 (PlayerJoinEvent): IllegalStateException: no world",
+				ErrorReporter.formatError("Welcome.java", 12, "PlayerJoinEvent", error));
+		assertEquals("Error in Welcome.java (/spawn): IllegalStateException: no world",
+				ErrorReporter.formatError("Welcome.java", -1, "/spawn", error));
+		assertEquals("Error in Welcome.java line 3 (load): NullPointerException",
+				ErrorReporter.formatError("Welcome.java", 3, "load", new NullPointerException()));
+	}
+
+	@Test
+	void namesTheErrorInsideAWrapper() {
+		assertEquals("Error in Welcome.java line 3 (load): IllegalStateException: no world",
+				ErrorReporter.formatError("Welcome.java", 3, "load", new ExceptionInInitializerError(new IllegalStateException("no world"))));
+	}
+
+	@Test
+	void compileErrorsGoToTheConsoleAndToWhoAsked() {
+		FakeSender steve = FakeSender.player("Steve");
+		reporter.compileErrors("Welcome.java", List.of(TYPO), steve.sender());
+		assertEquals(ErrorReporter.formatCompileError("Welcome.java", TYPO), platform.logged());
+		assertEquals(List.of("Welcome.java line 12: cannot find symbol: method sendMesage(String)",
+				"  event.getPlayer().sendMesage(\"hi\");"), steve.messages());
+	}
+
+	@Test
+	void chatColoursTheRestOfTheLineRed() {
+		FakeSender steve = FakeSender.player("Steve");
+		reporter.compileErrors("Welcome.java", List.of(TYPO), steve.sender());
+		Component line = steve.received.get(1);
+		assertEquals(NamedTextColor.GRAY, line.color());
+		assertEquals(NamedTextColor.RED, line.children().getFirst().color());
+		assertEquals(".sendMesage(\"hi\");", FakeSender.plain(line.children().getFirst()));
+
+		reporter.compileErrors("A.java", List.of(new CompileError(1, 10, "';' expected", "int a = 1")), steve.sender());
+		assertEquals("  int a = 1 <--", steve.messages().getLast());
+	}
+
+	@Test
+	void chatTextKeepsAngleBrackets() {
+		FakeSender steve = FakeSender.player("Steve");
+		reporter.compileErrors("A.java", List.of(new CompileError(1, 1, "ArrayList<Integer> isn't a List<red>", "List<red> a;")), steve.sender());
+		assertEquals(List.of("A.java line 1: ArrayList<Integer> isn't a List<red>", "  List<red> a;"), steve.messages());
+	}
+
+	@Test
+	void showsTwentyErrorsThenCounts() {
+		List<CompileError> errors = new ArrayList<>();
+		IntStream.rangeClosed(1, 23).forEach(line -> errors.add(new CompileError(line, 0, "e", "")));
+		FakeSender steve = FakeSender.player("Steve");
+		reporter.compileErrors("A.java", errors, steve.sender());
+		assertEquals(21, steve.messages().size());
+		assertEquals("A.java line 20: e", steve.messages().get(19));
+		assertEquals("...and 3 more errors.", steve.messages().getLast());
+		assertEquals("...and 3 more errors.", platform.logged().getLast());
+	}
+
+	@Test
+	void consoleIsNotToldTwice() {
+		FakeSender console = FakeSender.console();
+		reporter.compileErrors("Welcome.java", List.of(TYPO), console.sender());
+		reporter.loadError("Welcome.java", 3, new IllegalStateException("x"), console.sender());
+		assertEquals(List.of(), console.messages());
+		assertEquals(4, platform.logs.size());
+		reporter.compileErrors("Welcome.java", List.of(TYPO), null);
+		assertEquals(7, platform.logs.size());
+	}
+
+	@Test
+	void loadErrorsGoToTheConsoleAndToWhoAsked() {
+		FakeSender steve = FakeSender.player("Steve");
+		Throwable error = new IllegalStateException("x");
+		reporter.loadError("Welcome.java", 3, error, steve.sender());
+		assertEquals(List.of("Error in Welcome.java line 3 (load): IllegalStateException: x"), steve.messages());
+		assertEquals(steve.messages(), platform.logged());
+		assertSame(error, platform.logs.getFirst().error());
+	}
+
+	@Test
+	void sameErrorIsShownOnceEveryTenSeconds() {
+		String text = "Error in A.java line 3 (every): IllegalStateException: x";
+		reporter.runtimeError("A.java", 3, "every", new IllegalStateException("x"));
+		now += 9_999;
+		reporter.runtimeError("A.java", 3, "every", new IllegalStateException("x"));
+		assertEquals(List.of(text), platform.adminMessages);
+		assertEquals(List.of(text), platform.logged());
+
+		reporter.runtimeError("A.java", 4, "every", new IllegalStateException("x"));
+		reporter.runtimeError("A.java", 3, "every", new NullPointerException());
+		reporter.runtimeError("B.java", 3, "every", new IllegalStateException("x"));
+		assertEquals(4, platform.adminMessages.size());
+
+		now += 1;
+		reporter.runtimeError("A.java", 3, "every", new IllegalStateException("x"));
+		assertEquals(5, platform.adminMessages.size());
+	}
+
+	@Test
+	void aReloadedScriptsErrorsShowAgain() {
+		reporter.runtimeError("A.java", 3, "every", new IllegalStateException("x"));
+		reporter.runtimeError("B.java", 3, "every", new IllegalStateException("x"));
+		reporter.forget("A.java");
+		reporter.runtimeError("A.java", 3, "every", new IllegalStateException("x"));
+		reporter.runtimeError("B.java", 3, "every", new IllegalStateException("x"));
+		assertEquals(3, platform.adminMessages.size());
+	}
+}

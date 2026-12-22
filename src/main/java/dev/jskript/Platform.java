@@ -1,0 +1,40 @@
+package dev.jskript;
+
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import org.bukkit.command.Command;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+
+/** Everything JSkript needs from the server, so that loading and reloading can be tested without one. */
+interface Platform {
+	<E extends Event> void listen(Listener owner, Class<E> type, EventPriority priority, Consumer<? super E> handler);
+
+	void stopListening(Listener owner);
+
+	/** Takes over the names of the command, also when another plugin has them. */
+	void registerCommand(Command command);
+
+	/** Gives the names back to who had them. */
+	void unregisterCommand(Command command);
+
+	/** Tells online players which commands there are now. */
+	void refreshCommands();
+
+	Task runLater(long delay, Runnable body);
+
+	Task runTimer(long delay, long period, Runnable body);
+
+	Task runAsync(Runnable body);
+
+	/** Runs something on the main thread as soon as possible. */
+	void runSync(Runnable body);
+
+	/** @param error may be null */
+	void log(Level level, String message, Throwable error);
+
+	/** Sends a message to every online player who may manage scripts. */
+	void tellAdmins(Component message);
+}
