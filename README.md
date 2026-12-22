@@ -1,0 +1,84 @@
+# JSkript
+
+Scripts like Skript's, but written in Java. Put a `.java` file in a folder, use `/jsk reload`, and it runs. You don't
+have to build anything or restart the server.
+
+```java
+public class Welcome extends Script {
+	@Override
+	public void load() {
+		on(PlayerJoinEvent.class, event -> send(event.getPlayer(), "<green>Welcome!"));
+
+		playerCommand("spawn", (player, args) -> player.teleport(world("world").getSpawnLocation()));
+
+		every(minutes(10), () -> broadcast("<gold>Don't forget to vote!"));
+	}
+}
+```
+
+- **All of Paper is there.** You can use everything a plugin can, and the classes of other plugins too.
+- **Reloads are safe.** Events, commands and timers of the old version go away by themselves. If the new version has a
+  mistake, the old one keeps running.
+- **Errors tell you where.** You see the file and the line in the console and in the chat.
+- **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart.
+
+## Install
+
+You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. On a
+Java without a compiler (a JRE), JSkript says so in the console and turns itself off.
+
+1. Download the jar from the [latest release](https://github.com/grass06/JSkript/releases/latest) and put it in the
+   `plugins` folder.
+2. Restart the server.
+3. Use `/jsk enable Welcome` to try the example. It's in `plugins/JSkript/scripts/-Welcome.java`.
+
+## Your first script
+
+1. Make the file `plugins/JSkript/scripts/Hello.java`. The class needs the same name as the file:
+
+   ```java
+   public class Hello extends Script {
+   	@Override
+   	public void load() {
+   		command("hello", (sender, args) -> send(sender, "<aqua>Hi " + sender.getName() + "!"));
+   	}
+   }
+   ```
+
+2. Use `/jsk reload Hello`, and then `/hello`.
+3. Change something, and use `/jsk reload Hello` again.
+
+The usual Bukkit, Paper and Java classes are imported for you. Others need an `import` line, like in any Java file.
+
+## Commands
+
+You need the permission `jskript.admin` for these. Operators have it. `/jskript` works too.
+
+| Command | What it does |
+|---|---|
+| `/jsk reload <script>` | Loads a new script, or loads a script again after you changed it |
+| `/jsk reload all` | Does that for every script |
+| `/jsk enable <script>` | Turns a disabled script on |
+| `/jsk disable <script>` | Turns a script off |
+| `/jsk list` | Shows which scripts run, which have an error and which are off |
+| `/jsk save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
+
+A script is off when its name, or the name of its folder, starts with `-`.
+
+## Good to know
+
+- A script can do everything the server can. Only use scripts you trust.
+- A reload starts a script from zero, so its fields are empty again. Keep what has to stay in `vars`.
+- Use JSkript's own `on`, `command`, `later`, `every` and `async`. What you register directly with Bukkit doesn't go
+  away on a reload.
+
+## Build it yourself
+
+You need JDK 25.
+
+```
+./gradlew build
+```
+
+The jar is in `build/libs`. `./gradlew e2eTest` tries it on a real Paper server, which means you accept the
+[Minecraft EULA](https://aka.ms/MinecraftEULA). Pick another version with `-Ppaper=26.2`.

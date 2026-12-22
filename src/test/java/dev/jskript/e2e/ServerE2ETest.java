@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.jskript.Examples;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -343,6 +345,18 @@ class ServerE2ETest {
 
 	@Test
 	@Order(17)
+	void everyExampleLoads() throws IOException {
+		Files.delete(scripts.resolve("Vars.java"));
+		Files.createDirectory(scripts.resolve("examples"));
+		Map<String, String> examples = Examples.all();
+		for (Map.Entry<String, String> example : examples.entrySet()) script("examples/" + example.getKey(), example.getValue());
+		server.send("jsk reload all");
+		String result = server.waitFor("]: Reloaded ");
+		assertTrue(Pattern.compile("Reloaded " + (examples.size() + 1) + " scripts in \\d+ ms\\.$").matcher(result).find(), result);
+	}
+
+	@Test
+	@Order(18)
 	void nothingUnexpectedWasLogged() throws InterruptedException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();
