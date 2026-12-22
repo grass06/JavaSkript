@@ -13,7 +13,7 @@ public class Welcome extends Script {
 		});
 
 		playerCommand("visits", (player, args) -> {
-			send(player, "<gray>You were here " + vars.getInt("visits." + player.getUniqueId()) + " times.");
+			send(player, "<gray>Your visits: <white>" + vars.getInt("visits." + player.getUniqueId()));
 		});
 
 		// "/countdown 5" counts down from 5. Without a number it starts at 3.
