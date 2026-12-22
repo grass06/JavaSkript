@@ -85,3 +85,9 @@ You need JDK 25.
 
 The jar is in `build/libs`. `./gradlew e2eTest` tries it on a real Paper server, which means you accept the
 [Minecraft EULA](https://aka.ms/MinecraftEULA). Pick another version with `-Ppaper=26.2`.
+
+## License
+
+[MIT](LICENSE): you can use, change and share it, also in your own projects, as long as the license text stays with it.
+The docs page has two parts from others that keep their own free licenses, the [font](docs/public/fonts/LICENSE.txt)
+and the [animated components](docs/src/ui/LICENSE).
