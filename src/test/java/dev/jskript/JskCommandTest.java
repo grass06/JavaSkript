@@ -1,0 +1,131 @@
+package dev.jskript;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.jskript.internal.ScriptCompiler;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.CommandSender;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class JskCommandTest {
+	private static final ScriptCompiler COMPILER = new ScriptCompiler(TestClasspath.paths());
+
+	@TempDir
+	private Path folder;
+	private final FakePlatform platform = new FakePlatform();
+	private final FakeSender steve = FakeSender.player("Steve");
+	private final List<CommandSender> saves = new ArrayList<>();
+	private ScriptManager manager;
+	private JskCommand command;
+
+	@BeforeEach
+	void setUp() throws IOException {
+		Files.writeString(folder.resolve("Good.java"), "class Good extends Script { public void load() {} }");
+		Files.writeString(folder.resolve("Bad.java"), "class Bad extends Script {}");
+		Files.writeString(folder.resolve("-Off.java"), "class Off extends Script { public void load() {} }");
+		Files.createDirectories(folder.resolve("my games"));
+		Files.writeString(folder.resolve("my games/Parkour.java"), "class Parkour extends Script { public void load() {} }");
+		Files.createDirectories(folder.resolve("-old"));
+		Files.writeString(folder.resolve("-old/Shop.java"), "");
+		manager = new ScriptManager(folder, COMPILER, new Variables(), platform, new ErrorReporter(platform, () -> 0),
+				getClass().getClassLoader(), null);
+		command = new JskCommand(manager, saves::add);
+	}
+
+	@AfterAll
+	static void close() {
+		COMPILER.close();
+	}
+
+	@Test
+	void showsWhatItCanDo() {
+		run();
+		assertEquals(List.of(
+				"JSkript runs scripts written in Java.",
+				"/jsk reload <script> - load a script again after changing it",
+				"/jsk reload all - load every script again",
+				"/jsk enable <script> - turn a disabled script on",
+				"/jsk disable <script> - turn a script off",
+				"/jsk list - show all scripts",
+				"/jsk save - save the variables now"), steve.messages());
+		run("dance");
+		assertEquals(14, steve.messages().size());
+	}
+
+	@Test
+	void runsSubcommands() {
+		run("reload", "all");
+		assertTrue(steve.messages().getLast().matches("Reloaded 2 scripts in \\d+ ms\\. 1 failed: Bad\\."), steve.messages().getLast());
+		run("Reload", "my", "games/Parkour");
+		assertTrue(steve.messages().getLast().matches("Reloaded my games/Parkour in \\d+ ms\\."), steve.messages().getLast());
+		run("disable", "good");
+		assertEquals("Disabled Good.", steve.messages().getLast());
+		run("enable", "Good");
+		assertEquals("Enabled Good.", steve.messages().getLast());
+		run("save");
+		assertEquals(List.of(steve.sender()), saves);
+	}
+
+	@Test
+	void asksForTheScript() {
+		run("reload");
+		run("enable");
+		run("disable");
+		assertEquals(List.of("Which script? Use /jsk reload <script> or /jsk reload all.",
+				"Which script? Use /jsk enable <script>.", "Which script? Use /jsk disable <script>."), steve.messages());
+	}
+
+	@Test
+	void listsScriptsByWhatTheyDo() throws IOException {
+		manager.loadAll();
+		Files.writeString(folder.resolve("Added.java"), "class Added extends Script { public void load() {} }");
+		run("list");
+		assertEquals(List.of(
+				"Loaded (2): Good, my games/Parkour",
+				"Failed (1):",
+				"  Bad.java line 1: Bad is not abstract and does not override abstract method load() in Script",
+				"New, not loaded yet (1): Added",
+				"Disabled (2): -old/Shop, Off"), steve.messages());
+		assertEquals(NamedTextColor.GREEN, steve.received.get(0).color());
+		assertEquals(NamedTextColor.RED, steve.received.get(1).color());
+	}
+
+	@Test
+	void saysSoWhenThereAreNoScripts() throws IOException {
+		try (var files = Files.walk(folder)) {
+			files.filter(Files::isRegularFile).toList().forEach(file -> file.toFile().delete());
+		}
+		run("list");
+		assertEquals(List.of("There are no scripts yet. Put .java files in plugins/JSkript/scripts."), steve.messages());
+	}
+
+	@Test
+	void completesSubcommandsAndScripts() {
+		assertEquals(List.of("reload", "enable", "disable", "list", "save"), complete(""));
+		assertEquals(List.of("reload"), complete("RE"));
+		assertEquals(List.of("all", "Bad", "Good", "my games/Parkour"), complete("reload", ""));
+		assertEquals(List.of("my games/Parkour"), complete("reload", "park"));
+		assertEquals(List.of("Bad", "Good", "my games/Parkour"), complete("disable", ""));
+		assertEquals(List.of("Off"), complete("enable", ""));
+		assertEquals(List.of(), complete("list", ""));
+		// The client only replaces the last word.
+		assertEquals(List.of("games/Parkour"), complete("reload", "my", "ga"));
+	}
+
+	private void run(String... args) {
+		assertTrue(command.onCommand(steve.sender(), null, "jsk", args));
+	}
+
+	private List<String> complete(String... args) {
+		return command.onTabComplete(steve.sender(), null, "jsk", args);
+	}
+}
