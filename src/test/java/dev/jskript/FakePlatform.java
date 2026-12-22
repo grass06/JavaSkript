@@ -52,6 +52,8 @@ final class FakePlatform implements Platform {
 	int refreshes;
 	/** When set, async work waits for {@link #finishAsync}. */
 	boolean deferAsync;
+	/** When set, new tasks are an error, like when the plugin is turned off at that very moment. */
+	boolean refuseTasks;
 	private final Deque<Runnable> waiting = new ArrayDeque<>();
 	private long now;
 
@@ -124,6 +126,7 @@ final class FakePlatform implements Platform {
 	}
 
 	private Task add(long delay, long period, Runnable body) {
+		if (refuseTasks) throw new IllegalStateException("Plugin attempted to register task while disabled");
 		FakeTask task = new FakeTask(now, delay, period, body);
 		tasks.add(task);
 		return task;

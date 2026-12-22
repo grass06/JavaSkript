@@ -117,12 +117,15 @@ final class ScriptRuntime {
 		platform.refreshCommands();
 	}
 
-	private void run(String where, TaskCallback code) {
-		if (closed) return;
+	/** @return whether the code ran without an error */
+	private boolean run(String where, TaskCallback code) {
+		if (closed) return false;
 		try {
 			code.run();
+			return true;
 		} catch (Throwable error) {
 			reporter.runtimeError(name + ".java", StackLines.scriptLine(error, loader), where, error);
+			return false;
 		}
 	}
 
@@ -212,6 +215,7 @@ final class ScriptRuntime {
 	}
 
 	private final class RunningTask implements Task {
+		/** Null when the server refused the task, because it's stopping. */
 		private Task handle;
 		private boolean cancelled;
 
@@ -221,7 +225,7 @@ final class ScriptRuntime {
 				if (cancelled) return;
 				cancelled = true;
 				tasks.remove(this);
-				handle.cancel();
+				if (handle != null) handle.cancel();
 			}
 		}
 
@@ -244,8 +248,12 @@ final class ScriptRuntime {
 
 		@Override
 		public boolean execute(CommandSender sender, String label, String[] args) {
-			if (testPermissionSilent(sender)) run("/" + getName(), () -> options.callback.run(sender, args));
-			else refuse(sender, "You don't have permission to use /" + getName() + ".");
+			if (!testPermissionSilent(sender)) {
+				refuse(sender, "You don't have permission to use /" + getName() + ".");
+			} else if (!run("/" + getName(), () -> options.callback.run(sender, args))) {
+				// Most players can't see the error itself, and without this it looks like the command did nothing.
+				refuse(sender, "Something went wrong with /" + getName() + ".");
+			}
 			return true;
 		}
 

@@ -193,6 +193,21 @@ class ScriptRuntimeTest {
 	}
 
 	@Test
+	void aFailingCommandTellsWhoUsedIt() throws Throwable {
+		start(script -> script.command("pay", (sender, args) -> Integer.parseInt(args[0])));
+		FakeSender steve = FakeSender.player("Steve");
+		Command pay = platform.command("pay");
+		pay.execute(steve.sender(), "pay", new String[] {"5"});
+		assertEquals(List.of(), steve.messages());
+		// The second time the error itself is hidden, because it just showed.
+		pay.execute(steve.sender(), "pay", new String[] {"x"});
+		pay.execute(steve.sender(), "pay", new String[] {"x"});
+		assertEquals(List.of("Something went wrong with /pay.", "Something went wrong with /pay."), steve.messages());
+		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
+		assertEquals(1, platform.adminMessages.size());
+	}
+
+	@Test
 	void timersAreCancelledOnUnload() throws Throwable {
 		start(script -> {
 			script.later(5, () -> heard.add("later"));
@@ -273,6 +288,15 @@ class ScriptRuntimeTest {
 		script.command("late", (sender, args) -> {});
 		assertTrue(late.isCancelled());
 		assertEquals(List.of(), platform.tasks);
+		assertEquals(List.of(), platform.listeners);
+	}
+
+	@Test
+	void aRefusedTaskDoesntStopTheCleanup() throws Throwable {
+		TestScript script = start(it -> it.on(TestEvent.class, event -> {}));
+		platform.refuseTasks = true;
+		assertThrows(IllegalStateException.class, () -> script.later(1, () -> {}));
+		runtime.close();
 		assertEquals(List.of(), platform.listeners);
 	}
 
