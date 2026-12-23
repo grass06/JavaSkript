@@ -35,11 +35,34 @@ every(minutes(5), () -> {
 });
 ```
 
+## repeat
+
+<!-- search: loop times wait in loop pause between count number step animation -->
+
+Runs code a number of times, with a pause in between. `i` counts along, and it's 0 the first time.
+
+```java
+// Builds a tower, one block at a time
+playerCommand("tower", (player, args) -> {
+	Block bottom = player.getLocation().getBlock().getRelative(3, 0, 0);
+	repeat(20, ticks(2), i -> bottom.getRelative(0, i, 0).setType(Material.GLASS));
+});
+
+// Leaves a trail for 10 seconds, or until they leave
+playerCommand("trail", (player, args) -> repeat(100, ticks(2), (i, timer) -> {
+	if (player.isOnline()) {
+		player.getWorld().spawnParticle(Particle.FLAME, player.getLocation(), 1, 0, 0, 0, 0);
+	} else {
+		timer.cancel();
+	}
+}));
+```
+
 ## stop
 
 <!-- search: cancel task iscancelled end timer toggle -->
 
-From the inside, a timer gets itself, so it can stop itself. From the outside, keep what `later` or `every` gives you.
+From the inside, a timer gets itself, so it can stop itself. From the outside, keep what `later`, `every` or `repeat` gives you.
 
 ```java
 public class Hearts extends Script {
@@ -75,24 +98,15 @@ public class Hearts extends Script {
 
 <!-- search: 3 2 1 go start game timer -->
 
-A method that calls itself one second later, with one less.
+It runs 6 times: 5 numbers, and then the start.
 
 ```java
-public class Countdown extends Script {
-	@Override
-	public void load() {
-		command("start", (sender, args) -> countdown(5)).permission("my.start");
-	}
-
-	private void countdown(int left) {
-		if (left == 0) {
-			broadcast("<green><bold>Go!");
-			return;
-		}
-		broadcast("<yellow>" + left + "...");
-		later(seconds(1), () -> countdown(left - 1));
-	}
-}
+command("start", (sender, args) -> {
+	repeat(6, seconds(1), i -> {
+		if (i < 5) broadcast("<yellow>" + (5 - i) + "...");
+		else broadcast("<green><bold>Go!");
+	});
+}).permission("my.start");
 ```
 
 ## every day

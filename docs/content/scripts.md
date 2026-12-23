@@ -126,13 +126,13 @@ public class Spawn extends Script {
 			}
 			send(player, "<yellow>Don't move for 3 seconds...");
 			Block start = player.getLocation().getBlock();
-			Instant end = Instant.now().plusSeconds(3);
-			every(ticks(2), timer -> {
-				boolean moved = !player.getLocation().getBlock().equals(start);
-				boolean done = Instant.now().isAfter(end);
-				if (moved || done || !player.isOnline()) timer.cancel();
-				if (moved) send(player, "<red>You moved.");
-				else if (done) player.teleportAsync(spawn);
+			repeat(31, ticks(2), (i, timer) -> {
+				if (!player.getLocation().getBlock().equals(start) || !player.isOnline()) {
+					send(player, "<red>You moved.");
+					timer.cancel();
+				} else if (i == 30) {
+					player.teleportAsync(spawn);
+				}
 			});
 		});
 

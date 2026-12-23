@@ -93,6 +93,17 @@ later(seconds(5), () -> {
 ```
 
 ```skript
+loop 5 times:
+	send "%loop-number%" to player
+	wait 1 second
+```
+```java
+repeat(5, seconds(1), i -> {
+	send(player, "" + (i + 1));
+});
+```
+
+```skript
 set {_lives} to 3
 ```
 ```java

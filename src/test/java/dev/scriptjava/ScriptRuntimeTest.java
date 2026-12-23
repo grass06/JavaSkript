@@ -378,6 +378,58 @@ class ScriptRuntimeTest {
 	}
 
 	@Test
+	void repeatRunsThatManyTimesWithPausesInBetween() throws Throwable {
+		List<Task> tasks = new ArrayList<>();
+		start(script -> {
+			tasks.add(script.repeat(3, 2, i -> heard.add("run " + i)));
+			heard.add("after it");
+		});
+		assertEquals(List.of("after it"), heard);
+		platform.tick(1);
+		assertEquals(List.of("after it", "run 0"), heard);
+		platform.tick(3);
+		assertEquals(List.of("after it", "run 0", "run 1"), heard);
+		assertFalse(tasks.getFirst().isCancelled());
+		platform.tick(1);
+		assertEquals(List.of("after it", "run 0", "run 1", "run 2"), heard);
+		assertTrue(tasks.getFirst().isCancelled());
+		platform.tick(10);
+		assertEquals(4, heard.size());
+		assertEquals(List.of(), platform.tasks);
+	}
+
+	@Test
+	void repeatCanStopEarly() throws Throwable {
+		start(script -> script.repeat(5, 1, (i, timer) -> {
+			heard.add("run " + i);
+			if (i == 1) timer.cancel();
+		}));
+		platform.tick(10);
+		assertEquals(List.of("run 0", "run 1"), heard);
+	}
+
+	@Test
+	void repeatGoesOnAfterAnError() throws Throwable {
+		start(script -> script.repeat(2, 1, i -> {
+			heard.add("run " + i);
+			throw new IllegalStateException("no");
+		}));
+		platform.tick(10);
+		assertEquals(List.of("run 0", "run 1"), heard);
+		assertTrue(platform.logged().getFirst().startsWith("Error in Test.java (repeat): IllegalStateException: no"), platform.logged().toString());
+	}
+
+	@Test
+	void repeatingZeroTimesDoesNothing() throws Throwable {
+		start(script -> {
+			for (int times : List.of(0, -3)) assertTrue(script.repeat(times, 1, i -> heard.add("run " + i)).isCancelled());
+		});
+		platform.tick(5);
+		assertEquals(List.of(), heard);
+		assertEquals(List.of(), platform.tasks);
+	}
+
+	@Test
 	void tasksCanBeCancelled() throws Throwable {
 		List<Task> tasks = new ArrayList<>();
 		start(script -> tasks.add(script.later(1, () -> heard.add("x"))));

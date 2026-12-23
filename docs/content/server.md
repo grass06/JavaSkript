@@ -52,7 +52,7 @@ public class KeepLoaded extends Script {
 }
 ```
 
-For events and timers, use `on`, `later` and `every` instead of Bukkit's own way. Those do stop by themselves.
+For events and timers, use `on`, `later`, `every` and `repeat` instead of Bukkit's own way. Those do stop by themselves.
 
 ## other plugins
 

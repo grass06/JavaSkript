@@ -9,11 +9,13 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.PrimitiveIterator;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 import java.util.logging.Level;
+import java.util.stream.IntStream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.Command;
@@ -160,6 +162,17 @@ final class ScriptRuntime {
 	Task every(long period, TimerCallback code) {
 		long ticks = Math.max(1, period);
 		return track(task -> platform.runTimer(ticks, ticks, () -> run("every", () -> code.run(task))));
+	}
+
+	Task repeat(int times, long pause, RepeatTimerCallback code) {
+		PrimitiveIterator.OfInt numbers = IntStream.range(0, times).iterator();
+		Task repeating = track(task -> platform.runTimer(0, Math.max(1, pause), () -> {
+			int i = numbers.nextInt();
+			run("repeat", () -> code.run(i, task));
+			if (!numbers.hasNext()) task.cancel();
+		}));
+		if (times <= 0) repeating.cancel();
+		return repeating;
 	}
 
 	Task async(TaskCallback code) {

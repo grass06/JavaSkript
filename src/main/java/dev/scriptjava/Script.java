@@ -74,6 +74,19 @@ public abstract class Script {
 	}
 
 	/**
+	 * Runs code a number of times, with a pause in between: {@code repeat(10, ticks(2), i -> ...)}. The number counts
+	 * along, from 0.
+	 */
+	public Task repeat(int times, long pause, RepeatCallback code) {
+		return repeat(times, pause, (i, _) -> code.run(i));
+	}
+
+	/** Like the other one, and the code can stop it: {@code repeat(10, ticks(2), (i, timer) -> ... timer.cancel() ...)}. */
+	public Task repeat(int times, long pause, RepeatTimerCallback code) {
+		return runtime.repeat(times, pause, code);
+	}
+
+	/**
 	 * Runs slow code, like reading files or websites, without stopping the server. Most of the Bukkit API doesn't work
 	 * there: go back with {@link #sync}.
 	 */

@@ -17,16 +17,12 @@ public class Welcome extends Script {
 		});
 
 		// "/countdown 5" counts down from 5. Without a number it starts at 3.
-		command("countdown", (sender, args) -> {
-			int[] left = {args.length > 0 ? Integer.parseInt(args[0]) : 3};
-			every(seconds(1), timer -> {
-				if (left[0] > 0) {
-					broadcast("<yellow>" + left[0]-- + "...");
-				} else {
-					broadcast("<gold><bold>Go!");
-					timer.cancel();
-				}
+		command("countdown [from:1..60]", (sender, args) -> {
+			int from = args.length > 0 ? Integer.parseInt(args[0]) : 3;
+			repeat(from + 1, seconds(1), i -> {
+				if (i < from) broadcast("<yellow>" + (from - i) + "...");
+				else broadcast("<gold><bold>Go!");
 			});
-		}).permission("welcome.countdown").tabComplete((sender, args) -> List.of("3", "5", "10"));
+		}).permission("welcome.countdown");
 	}
 }
