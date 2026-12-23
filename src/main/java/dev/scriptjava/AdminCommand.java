@@ -20,10 +20,12 @@ final class AdminCommand implements TabExecutor {
 	private static final List<String> SUBCOMMANDS = List.of("reload", "enable", "disable", "list", "save");
 
 	private final ScriptManager scripts;
+	private final Runnable readConfig;
 	private final Consumer<CommandSender> saveVariables;
 
-	AdminCommand(ScriptManager scripts, Consumer<CommandSender> saveVariables) {
+	AdminCommand(ScriptManager scripts, Runnable readConfig, Consumer<CommandSender> saveVariables) {
 		this.scripts = scripts;
+		this.readConfig = readConfig;
 		this.saveVariables = saveVariables;
 	}
 
@@ -35,7 +37,7 @@ final class AdminCommand implements TabExecutor {
 		switch (what) {
 			case "reload" -> {
 				if (script.isEmpty()) askForScript(sender, "Use /script reload <script> or /script reload all.");
-				else if (script.equalsIgnoreCase("all")) scripts.reloadAll(sender);
+				else if (script.equalsIgnoreCase("all")) reloadAll(sender);
 				else scripts.reload(script, sender);
 			}
 			case "enable" -> {
@@ -53,14 +55,19 @@ final class AdminCommand implements TabExecutor {
 		return true;
 	}
 
+	private void reloadAll(CommandSender sender) {
+		readConfig.run();
+		scripts.reloadAll(sender);
+	}
+
 	private static void askForScript(CommandSender sender, String usage) {
 		send(sender, NamedTextColor.RED, "Which script? " + usage);
 	}
 
 	private static void help(CommandSender sender) {
 		send(sender, NamedTextColor.GOLD, "script.java runs scripts written in Java.");
-		help(sender, "reload <script>", "load a script again after changing it");
-		help(sender, "reload all", "load every script again");
+		help(sender, "reload <script>", "load a script again");
+		help(sender, "reload all", "load every script again, and the settings");
 		help(sender, "enable <script>", "turn a disabled script on");
 		help(sender, "disable <script>", "turn a script off");
 		help(sender, "list", "show all scripts");

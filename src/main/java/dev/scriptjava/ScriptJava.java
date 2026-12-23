@@ -21,11 +21,13 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** The plugin: starts everything, and saves and stops it again. */
 public final class ScriptJava extends JavaPlugin implements Listener {
 	private static final long AUTOSAVE_TICKS = 5 * 60 * 20;
+	private static final long LOOK_TICKS = 10;
 
 	private Path variablesFile;
 	private ScriptCompiler compiler;
 	private ScriptManager scripts;
 	private boolean scriptsLoaded;
+	private volatile boolean reloadOnSave;
 
 	@Override
 	public void onEnable() {
@@ -48,15 +50,22 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 			return;
 		}
 
+		readConfig();
 		Platform platform = new BukkitPlatform(this);
 		compiler = new ScriptCompiler(findClasspath());
 		scripts = new ScriptManager(scriptsFolder, sharedFolder, compiler, platform,
 				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader());
-		getCommand("script").setExecutor(new AdminCommand(scripts, this::saveVariables));
+		getCommand("script").setExecutor(new AdminCommand(scripts, this::readConfig, this::saveVariables));
 		getServer().getPluginManager().registerEvents(this, this);
 		// For when the server is running already and that event is over.
 		getServer().getScheduler().runTask(this, this::loadScripts);
 		getServer().getScheduler().runTaskTimerAsynchronously(this, this::autosave, AUTOSAVE_TICKS, AUTOSAVE_TICKS);
+	}
+
+	private void readConfig() {
+		saveDefaultConfig();
+		reloadConfig();
+		reloadOnSave = getConfig().getBoolean("reload-on-save");
 	}
 
 	private void writeExample(Path scriptsFolder) throws IOException {
@@ -83,6 +92,9 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 		if (scriptsLoaded) return;
 		scriptsLoaded = true;
 		scripts.loadAll();
+		getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
+			if (reloadOnSave) scripts.lookForChanges();
+		}, LOOK_TICKS, LOOK_TICKS);
 	}
 
 	private void autosave() {

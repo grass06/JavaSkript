@@ -103,8 +103,16 @@ class ErrorReporterTest {
 		reporter.loadError("Welcome.java line 3", new IllegalStateException("x"), console.sender());
 		assertEquals(List.of(), console.messages());
 		assertEquals(4, platform.logs.size());
+		assertEquals(List.of(), platform.adminMessages);
+	}
+
+	@Test
+	void withoutAnyoneInParticularAdminsHearIt() {
 		reporter.compileErrors(List.of(TYPO), null);
-		assertEquals(7, platform.logs.size());
+		reporter.loadError("Welcome.java line 3", new IllegalStateException("x"), null);
+		assertEquals(4, platform.logs.size());
+		assertEquals(List.of("Welcome.java line 12: cannot find symbol: method sendMesage(String)", "  event.getPlayer().sendMesage(\"hi\");",
+				"Error in Welcome.java line 3 (load): IllegalStateException: x"), platform.adminMessages);
 	}
 
 	@Test

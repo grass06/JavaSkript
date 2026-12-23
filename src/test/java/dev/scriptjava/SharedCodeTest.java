@@ -169,7 +169,7 @@ class SharedCodeTest extends ScriptFolderTest {
 
 		write("Counter.java", says("Counter", "I'm a script"));
 		manager.reload("Counter", steve.sender());
-		assertMessage("Reloaded Counter in \\d+ ms\\.");
+		assertMessage("Loaded Counter in \\d+ ms\\.");
 		manager.reload("Nope", steve.sender());
 		assertEquals("There's no script called Nope.", steve.messages().getLast());
 	}
@@ -203,7 +203,7 @@ class SharedCodeTest extends ScriptFolderTest {
 		write("A.java", says("A", "a"));
 		manager.reload("A", steve.sender());
 		assertEquals(List.of("shared/Accent.java: it isn't saved as UTF-8 text.", "The shared code didn't load (1 error)."), steve.messages().subList(0, 2));
-		assertMessage("Reloaded A in \\d+ ms\\.");
+		assertMessage("Loaded A in \\d+ ms\\.");
 	}
 
 	@Test
@@ -212,7 +212,8 @@ class SharedCodeTest extends ScriptFolderTest {
 		write("Uses.java", script("Uses", "on(TestEvent.class, event -> Counter.next());"));
 		manager.loadAll();
 		platform.fire(new TestEvent(""));
-		assertEquals(List.of("Error in shared/Counter.java line 3, called by Uses.java line 3 (TestEvent): IllegalStateException: full"), platform.adminMessages);
+		assertEquals("Error in shared/Counter.java line 3, called by Uses.java line 3 (TestEvent): IllegalStateException: full",
+				platform.adminMessages.getLast());
 	}
 
 	@Test

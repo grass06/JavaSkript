@@ -26,6 +26,7 @@ class AdminCommandTest {
 	private final FakePlatform platform = new FakePlatform();
 	private final FakeSender steve = FakeSender.player("Steve");
 	private final List<CommandSender> saves = new ArrayList<>();
+	private int configReads;
 	private ScriptManager manager;
 	private AdminCommand command;
 
@@ -40,7 +41,7 @@ class AdminCommandTest {
 		Files.writeString(folder.resolve("-old/Shop.java"), "");
 		manager = new ScriptManager(folder, sharedFolder, COMPILER, platform, new ErrorReporter(platform, () -> 0),
 				getClass().getClassLoader());
-		command = new AdminCommand(manager, saves::add);
+		command = new AdminCommand(manager, () -> configReads++, saves::add);
 	}
 
 	@AfterAll
@@ -53,8 +54,8 @@ class AdminCommandTest {
 		run();
 		assertEquals(List.of(
 				"script.java runs scripts written in Java.",
-				"/script reload <script> - load a script again after changing it",
-				"/script reload all - load every script again",
+				"/script reload <script> - load a script again",
+				"/script reload all - load every script again, and the settings",
 				"/script enable <script> - turn a disabled script on",
 				"/script disable <script> - turn a script off",
 				"/script list - show all scripts",
@@ -67,6 +68,7 @@ class AdminCommandTest {
 	void runsSubcommands() {
 		run("reload", "all");
 		assertTrue(steve.messages().getLast().matches("Reloaded 2 scripts in \\d+ ms\\. 1 failed: Bad\\."), steve.messages().getLast());
+		assertEquals(1, configReads);
 		run("Reload", "my", "games/Parkour");
 		assertTrue(steve.messages().getLast().matches("Reloaded my games/Parkour in \\d+ ms\\."), steve.messages().getLast());
 		run("disable", "good");
@@ -75,6 +77,7 @@ class AdminCommandTest {
 		assertTrue(steve.messages().getLast().matches("Enabled Good in \\d+ ms\\."), steve.messages().getLast());
 		run("save");
 		assertEquals(List.of(steve.sender()), saves);
+		assertEquals(1, configReads);
 	}
 
 	@Test

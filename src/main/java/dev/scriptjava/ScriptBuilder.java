@@ -7,8 +7,6 @@ import dev.scriptjava.internal.ScriptClassLoader;
 import dev.scriptjava.internal.ScriptCompiler;
 import java.lang.reflect.Modifier;
 import java.nio.charset.CharacterCodingException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,16 +59,16 @@ final class ScriptBuilder {
 	 */
 	record Builds(Shared shared, List<CompileError> sharedErrors, List<Build> scripts) {}
 
-	private final Path scriptsFolder;
-	private final Path sharedFolder;
+	private final SourceFolder scripts;
+	private final SourceFolder sharedFiles;
 	private final ScriptCompiler compiler;
 	private final Platform platform;
 	private final ClassLoader parent;
 
 	/** @param parent where scripts find the classes of the server and of plugins */
-	ScriptBuilder(Path scriptsFolder, Path sharedFolder, ScriptCompiler compiler, Platform platform, ClassLoader parent) {
-		this.scriptsFolder = scriptsFolder;
-		this.sharedFolder = sharedFolder;
+	ScriptBuilder(SourceFolder scripts, SourceFolder sharedFiles, ScriptCompiler compiler, Platform platform, ClassLoader parent) {
+		this.scripts = scripts;
+		this.sharedFiles = sharedFiles;
 		this.compiler = compiler;
 		this.platform = platform;
 		this.parent = parent;
@@ -79,25 +77,24 @@ final class ScriptBuilder {
 	/**
 	 * @param old the shared code that's in use
 	 * @param startOver whether it has to forget what it remembers, also when its files didn't change
-	 * @param scripts what to compile
-	 * @param needShared what to compile too when there's new shared code
+	 * @param files the scripts to compile
+	 * @param needShared the ones to compile too when there's new shared code
 	 */
-	Builds build(Shared old, boolean startOver, List<ScriptFile> scripts, List<ScriptFile> needShared) {
+	Builds build(Shared old, boolean startOver, List<ScriptFile> files, List<ScriptFile> needShared) {
 		List<CompileError> errors = new ArrayList<>();
 		Shared shared = buildShared(old, startOver, errors);
-		Stream<ScriptFile> files = shared == old ? scripts.stream()
-				: Stream.concat(scripts.stream(), needShared.stream()).distinct().sorted(ScriptFile.BY_NAME);
-		return new Builds(shared, errors, files.map(file -> build(file, shared)).toList());
+		Stream<ScriptFile> all = shared == old ? files.stream()
+				: Stream.concat(files.stream(), needShared.stream()).distinct().sorted(ScriptFile.BY_NAME);
+		return new Builds(shared, errors, all.map(file -> build(file, shared)).toList());
 	}
 
 	private Shared buildShared(Shared old, boolean startOver, List<CompileError> errors) {
 		try {
 			Map<String, String> files = new LinkedHashMap<>();
-			for (ScriptFile file : ScriptFile.in(sharedFolder)) {
-				if (!file.enabled()) continue;
+			for (ScriptFile file : sharedFiles.enabledFiles()) {
 				String name = SHARED + file.name();
 				try {
-					files.put(name, Files.readString(file.path()));
+					files.put(name, sharedFiles.read(file));
 				} catch (Throwable e) {
 					errors.add(explain(name + ScriptFile.EXTENSION, e));
 				}
@@ -122,19 +119,20 @@ final class ScriptBuilder {
 
 	private Build build(ScriptFile file, Shared shared) {
 		String name = file.name();
-		if (!SourceVersion.isIdentifier(file.shortName()) || SourceVersion.isKeyword(file.shortName())) {
-			return failed(name, "a Java class can't have this name. Name the file after its class, like MyScript.java.");
-		}
 		try {
-			CompileResult result = compiler.compile(Map.of(name, Files.readString(file.path())), shared.classes());
+			String text = scripts.read(file);
+			if (!SourceVersion.isIdentifier(file.shortName()) || SourceVersion.isKeyword(file.shortName())) {
+				return failed(name, "a Java class can't have this name. Name the file after its class, like MyScript.java.");
+			}
+			CompileResult result = compiler.compile(Map.of(name, text), shared.classes());
 			if (!result.ok()) return new Build(name, null, withHints(result.errors()));
 			ClassLoader others = result.usesLibrary() ? shared.loader() : parent;
-			List<String> scripts = scriptClasses(new ScriptClassLoader(result.classes(), others));
-			if (scripts.isEmpty()) return failed(name, "it has no class that extends Script.");
-			if (scripts.size() > 1) {
-				return failed(name, "it has more than one class that extends Script: " + String.join(", ", scripts) + ".");
+			List<String> main = scriptClasses(new ScriptClassLoader(result.classes(), others));
+			if (main.isEmpty()) return failed(name, "it has no class that extends Script.");
+			if (main.size() > 1) {
+				return failed(name, "it has more than one class that extends Script: " + String.join(", ", main) + ".");
 			}
-			return new Build(name, new Version(result.classes(), scripts.getFirst(), others), List.of());
+			return new Build(name, new Version(result.classes(), main.getFirst(), others), List.of());
 		} catch (Throwable e) {
 			return new Build(name, null, List.of(explain(name + ScriptFile.EXTENSION, e)));
 		}
@@ -160,10 +158,10 @@ final class ScriptBuilder {
 
 	/** When someone uses a script from another file, the compiler only says that it can't find it. */
 	private List<CompileError> withHints(List<CompileError> errors) {
-		List<String> scripts = errors.isEmpty() ? List.of() : ScriptFile.in(scriptsFolder).stream().map(ScriptFile::shortName).toList();
+		List<String> others = errors.isEmpty() ? List.of() : scripts.files().stream().map(ScriptFile::shortName).toList();
 		return errors.stream().map(error -> {
 			Matcher unknown = UNKNOWN_CLASS.matcher(error.message());
-			if (!unknown.matches() || !scripts.contains(unknown.group(1))) return error;
+			if (!unknown.matches() || !others.contains(unknown.group(1))) return error;
 			return new CompileError(error.file(), error.line(), error.column(), error.message()
 					+ ". That's a script, and other files can only use what's in the shared folder.", error.sourceLine());
 		}).toList();

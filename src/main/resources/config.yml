@@ -1,0 +1,5 @@
+# Changed something here? Use /script reload all.
+
+# Whether scripts load by themselves when you save them.
+# With false you use /script reload for that.
+reload-on-save: true

@@ -57,6 +57,8 @@ class ServerE2ETest {
 		Files.copy(Path.of(System.getProperty("scriptjava.jar")), server.plugins().resolve("script.java.jar"));
 		HelperPlugin.writeBothTo(server.plugins());
 		scripts = server.plugins().resolve("script.java/scripts");
+		// Most tests save a script first and reload it by hand after that.
+		reloadOnSave(false);
 		server.start();
 	}
 
@@ -150,7 +152,7 @@ class ServerE2ETest {
 		server.waitFor("[Uses] inside the server: 0");
 		server.waitFor("everyone");
 		server.waitFor("just you");
-		server.waitFor("Reloaded Uses in ");
+		server.waitFor("Loaded Uses in ");
 		// Chat takes a detour, so it's last.
 		server.waitFor("[Server] from the script");
 	}
@@ -301,7 +303,7 @@ class ServerE2ETest {
 		server.send("script reload Shop");
 		server.waitFor("Reloaded the shared code and 1 script in ");
 		server.send("script reload Quest");
-		server.waitFor("Reloaded Quest in ");
+		server.waitFor("Loaded Quest in ");
 		assertEquals(List.of("sees 5"), loggedBy("Shop", server.run("e2eshop 5")));
 		server.waitFor("Shop added 5");
 		assertEquals(List.of("sees 7"), loggedBy("Quest", server.run("e2equest 2")));
@@ -515,8 +517,58 @@ class ServerE2ETest {
 
 	@Test
 	@Order(21)
-	void everyExampleLoads() throws IOException {
+	void savingAScriptIsEnough() throws Exception {
 		Files.delete(scripts.resolve("Vars.java"));
+		Path config = scripts.resolveSibling("config.yml");
+		Files.delete(config);
+		server.send("script reload all");
+		server.waitFor("Reloaded 1 script in ");
+		assertTrue(Files.readString(config).contains("reload-on-save: true"));
+
+		String text = """
+				public class Saved extends Script {
+					@Override
+					public void load() {
+						command("e2esaved", (sender, args) -> log(Words.HELLO + " 1"));
+					}
+				}
+				""";
+		Path words = scripts.resolveSibling("shared").resolve("Words.java");
+		Files.writeString(words, "class Words { static final String HELLO = \"hello\"; }");
+		script("Saved", text);
+		server.waitFor("Reloaded the shared code and 1 script in ");
+		assertEquals(List.of("hello 1"), loggedBy("Saved", server.run("e2esaved")));
+		script("Saved", text.replace("1", "2"));
+		server.waitFor("Reloaded Saved in ");
+		assertEquals(List.of("hello 2"), loggedBy("Saved", server.run("e2esaved")));
+		Files.writeString(words, "class Words { static final String HELLO = \"bye\"; }");
+		server.waitFor("Reloaded the shared code and 1 script in ");
+		assertEquals(List.of("bye 2"), loggedBy("Saved", server.run("e2esaved")));
+		Files.delete(scripts.resolve("Saved.java"));
+		server.waitFor("Saved.java is gone, so Saved was unloaded.");
+		assertUnknown("e2esaved");
+		Files.delete(words);
+		server.waitFor("Reloaded the shared code in ");
+
+		reloadOnSave(false);
+		server.run("script reload all");
+		server.waitFor("Reloaded 1 script in ");
+		int before = server.allLines().size();
+		script("Saved", text);
+		Thread.sleep(2500);
+		assertEquals(before, server.allLines().size(), String.join("\n", server.allLines().subList(before, server.allLines().size())));
+		Files.delete(scripts.resolve("Saved.java"));
+	}
+
+	private static void reloadOnSave(boolean on) throws IOException {
+		Path config = scripts.resolveSibling("config.yml");
+		Files.createDirectories(config.getParent());
+		Files.writeString(config, "reload-on-save: " + on + "\n");
+	}
+
+	@Test
+	@Order(22)
+	void everyExampleLoads() throws IOException {
 		Files.createDirectory(scripts.resolve("examples"));
 		Map<String, String> examples = Examples.all();
 		// It uses LuckPerms, which isn't on this server.
@@ -530,7 +582,7 @@ class ServerE2ETest {
 
 	/** Steve tries the ones for players, and the console the others. If one of them fails, the last test finds it in the log. */
 	@Test
-	@Order(22)
+	@Order(23)
 	void commandsOfExamplesRun() throws IOException {
 		loadRobot();
 		server.run("robot Steve join");
@@ -578,7 +630,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(23)
+	@Order(24)
 	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
 		List<Examples.Mistake> mistakes = Examples.mistakes();
 		assertTrue(mistakes.size() > 5, mistakes.toString());
@@ -587,7 +639,7 @@ class ServerE2ETest {
 			server.send("script reload Hello");
 			Matcher command = Pattern.compile("\\(/(\\w+)\\)").matcher(mistake.says().getFirst());
 			if (command.find()) {
-				server.waitFor("Reloaded Hello in ");
+				server.waitFor("oaded Hello in ");
 				server.send(command.group(1));
 			}
 			for (String line : mistake.says()) server.waitFor("[script.java] " + line);
@@ -595,7 +647,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(24)
+	@Order(25)
 	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();
@@ -653,7 +705,7 @@ class ServerE2ETest {
 	private static void load(String name, String text) throws IOException {
 		script(name, text);
 		server.send("script reload " + name);
-		server.waitFor("Reloaded " + name + " in ");
+		server.waitFor("oaded " + name + " in ");
 	}
 
 	/** What a script wrote with log(). */

@@ -4,6 +4,7 @@ import dev.scriptjava.ScriptBuilder.Build;
 import dev.scriptjava.ScriptBuilder.Builds;
 import dev.scriptjava.ScriptBuilder.Shared;
 import dev.scriptjava.ScriptBuilder.Version;
+import dev.scriptjava.SourceFolder.Stamp;
 import dev.scriptjava.internal.CompileError;
 import dev.scriptjava.internal.ScriptClassLoader;
 import dev.scriptjava.internal.ScriptCompiler;
@@ -41,8 +42,11 @@ final class ScriptManager {
 		}
 	}
 
-	private final Path scriptsFolder;
-	private final Path sharedFolder;
+	/** How the files in both folders are at one moment. */
+	private record Look(Map<ScriptFile, Stamp> scripts, Map<ScriptFile, Stamp> shared) {}
+
+	private final SourceFolder scripts;
+	private final SourceFolder sharedFiles;
 	private final ScriptBuilder builder;
 	private final Platform platform;
 	private final ErrorReporter reporter;
@@ -54,29 +58,27 @@ final class ScriptManager {
 	/** What went wrong the last time the shared code was compiled, or null. */
 	private String sharedProblem;
 	private boolean busy;
+	private Look lastLook;
+	private boolean cantLook;
 
 	/** @param parent where scripts find the classes of the server and of plugins */
 	ScriptManager(Path scriptsFolder, Path sharedFolder, ScriptCompiler compiler, Platform platform, ErrorReporter reporter,
 			ClassLoader parent) {
-		this.scriptsFolder = scriptsFolder;
-		this.sharedFolder = sharedFolder;
-		this.builder = new ScriptBuilder(scriptsFolder, sharedFolder, compiler, platform, parent);
+		this.scripts = new SourceFolder(scriptsFolder);
+		this.sharedFiles = new SourceFolder(sharedFolder);
+		this.builder = new ScriptBuilder(scripts, sharedFiles, compiler, platform, parent);
 		this.platform = platform;
 		this.reporter = reporter;
 	}
 
 	/** Every script file, also the disabled ones. */
 	List<ScriptFile> scan() {
-		return ScriptFile.in(scriptsFolder);
-	}
-
-	private List<ScriptFile> enabledFiles() {
-		return scan().stream().filter(ScriptFile::enabled).toList();
+		return scripts.files();
 	}
 
 	/** The files with code that scripts share. */
 	List<ScriptFile> sharedFiles() {
-		return ScriptFile.in(sharedFolder).stream().filter(ScriptFile::enabled).toList();
+		return sharedFiles.enabledFiles();
 	}
 
 	boolean isLoaded(String name) {
@@ -109,9 +111,7 @@ final class ScriptManager {
 		List<ScriptFile> known = new ArrayList<>(scan());
 		Set<String> enabled = known.stream().filter(ScriptFile::enabled).map(ScriptFile::name).collect(Collectors.toSet());
 		for (String name : running.keySet()) {
-			if (!enabled.contains(name)) {
-				known.add(new ScriptFile(name, scriptsFolder.resolve(name + ScriptFile.EXTENSION), true));
-			}
+			if (!enabled.contains(name)) known.add(scripts.file(name));
 		}
 		known.sort(ScriptFile.BY_NAME);
 		return known;
@@ -122,7 +122,7 @@ final class ScriptManager {
 		busy = true;
 		try {
 			long start = System.nanoTime();
-			Builds builds = builder.build(shared, true, enabledFiles(), List.of());
+			Builds builds = builder.build(shared, true, scripts.enabledFiles(), List.of());
 			swapShared(builds, null);
 			installAll("Loaded", "", builds.scripts(), start, null);
 		} finally {
@@ -130,7 +130,7 @@ final class ScriptManager {
 		}
 	}
 
-	/** @param who hears how it went, null for only the console */
+	/** @param who hears how it went, null for the console and all admins */
 	void reload(String typedName, CommandSender who) {
 		if (refuseWhenBusy(who)) return;
 		String name = withoutExtension(typedName);
@@ -148,7 +148,7 @@ final class ScriptManager {
 	void reloadAll(CommandSender who) {
 		if (refuseWhenBusy(who)) return;
 		long start = System.nanoTime();
-		List<ScriptFile> files = enabledFiles();
+		List<ScriptFile> files = scripts.enabledFiles();
 		buildThen(true, files, List.of(), builds -> {
 			Set<String> names = files.stream().map(ScriptFile::name).collect(Collectors.toSet());
 			List.copyOf(running.keySet()).stream().filter(name -> !names.contains(name)).forEach(this::unload);
@@ -168,9 +168,8 @@ final class ScriptManager {
 		} else if (file.disabledFolder() != null) {
 			tell(who, false, file.name() + " is in a disabled folder (" + file.disabledFolder()
 					+ "). Rename the folder to enable it.");
-		} else if (rename(file, "enable", file.shortName() + ScriptFile.EXTENSION, who)) {
-			Path path = file.path().resolveSibling(file.shortName() + ScriptFile.EXTENSION);
-			update("Enabled", List.of(new ScriptFile(file.name(), path, true)), who);
+		} else if (rename(file, "enable", scripts.file(file.name()).path(), who)) {
+			update("Enabled", List.of(scripts.file(file.name())), who);
 		}
 	}
 
@@ -181,11 +180,45 @@ final class ScriptManager {
 		if (file == null || unloadIfFileIsGone(file, who)) return;
 		if (!file.enabled()) {
 			tell(who, false, file.name() + " is already disabled.");
-		} else if (rename(file, "disable", "-" + file.shortName() + ScriptFile.EXTENSION, who)) {
+		} else if (rename(file, "disable", disabled(file), who)) {
 			unload(file.name());
 			problems.remove(file.name());
 			tell(who, true, "Disabled " + file.name() + ".");
 		}
+	}
+
+	/**
+	 * Loads what was saved since it was last compiled, and unloads what's gone. A file that still changes has to wait,
+	 * because someone may be writing it. Call this every now and then, from another thread.
+	 */
+	synchronized void lookForChanges() {
+		Look now;
+		try {
+			now = new Look(scripts.look(), sharedFiles.look());
+			cantLook = false;
+		} catch (IOException | RuntimeException e) {
+			if (!cantLook) platform.log(Level.WARNING, "Can't look for changed scripts: " + e, null);
+			cantLook = true;
+			return;
+		}
+		boolean settled = now.equals(lastLook);
+		lastLook = now;
+		if (!settled || scripts.isUpToDate(now.scripts()) && sharedFiles.isUpToDate(now.shared())) return;
+		platform.runSync(() -> loadSaved(now));
+	}
+
+	private void loadSaved(Look now) {
+		// The next look sees the same.
+		if (busy) return;
+		for (ScriptFile file : scripts.takeGoneFiles(now.scripts())) {
+			problems.remove(file.name());
+			if (!isLoaded(file.name())) continue;
+			unload(file.name());
+			tell(null, true, Files.exists(disabled(file)) ? "Disabled " + file.name() + "." : goneText(file));
+		}
+		boolean newShared = !sharedFiles.takeGoneFiles(now.shared()).isEmpty() | !sharedFiles.isUpToDate(now.shared());
+		List<ScriptFile> saved = scripts.savedFiles(now.scripts());
+		if (newShared || !saved.isEmpty()) update("Reloaded", saved, null);
 	}
 
 	void unloadAll() {
@@ -239,16 +272,25 @@ final class ScriptManager {
 		if (Files.exists(file.path())) return false;
 		unload(file.name());
 		problems.remove(file.name());
-		tell(who, true, file.shortName() + ScriptFile.EXTENSION + " is gone, so " + file.name() + " was unloaded.");
+		tell(who, true, goneText(file));
 		return true;
 	}
 
-	private boolean rename(ScriptFile file, String what, String fileName, CommandSender who) {
+	private static String goneText(ScriptFile file) {
+		return file.shortName() + ScriptFile.EXTENSION + " is gone, so " + file.name() + " was unloaded.";
+	}
+
+	/** Where a script's file goes when it's turned off. */
+	private static Path disabled(ScriptFile file) {
+		return file.path().resolveSibling("-" + file.shortName() + ScriptFile.EXTENSION);
+	}
+
+	private boolean rename(ScriptFile file, String what, Path newPath, CommandSender who) {
 		try {
-			Files.move(file.path(), file.path().resolveSibling(fileName));
+			Files.move(file.path(), newPath);
 			return true;
 		} catch (FileAlreadyExistsException e) {
-			tell(who, false, "Can't " + what + " " + file.name() + ": there's already a file called " + fileName + ".");
+			tell(who, false, "Can't " + what + " " + file.name() + ": there's already a file called " + newPath.getFileName() + ".");
 		} catch (IOException e) {
 			tell(who, false, "Can't " + what + " " + file.name() + ": its file can't be renamed (" + e + ").");
 		}
@@ -264,19 +306,20 @@ final class ScriptManager {
 	private void update(String verb, List<ScriptFile> files, CommandSender who) {
 		long start = System.nanoTime();
 		Set<String> names = files.stream().map(ScriptFile::name).collect(Collectors.toSet());
-		List<ScriptFile> needShared = enabledFiles().stream().filter(file -> needsShared(file.name())).toList();
+		List<ScriptFile> needShared = scripts.enabledFiles().stream().filter(file -> needsShared(file.name())).toList();
 		buildThen(files.isEmpty(), files, needShared, builds -> {
 			boolean newShared = swapShared(builds, who);
-			List<Build> scripts = builds.scripts().stream()
+			List<Build> all = builds.scripts().stream()
 					.filter(build -> names.contains(build.name()) || !failedTheSameWay(build)).toList();
 			if (newShared) {
-				installAll(verb, "the shared code", scripts, start, who);
-			} else if (scripts.size() == 1) {
-				String problem = install(scripts.getFirst(), who);
-				tell(who, problem == null, problem != null ? problem
-						: verb + " " + scripts.getFirst().name() + " in " + millisSince(start) + ".");
-			} else if (!scripts.isEmpty()) {
-				installAll(verb, "", scripts, start, who);
+				installAll(verb, "the shared code", all, start, who);
+			} else if (all.size() == 1) {
+				String name = all.getFirst().name();
+				String done = verb.equals("Reloaded") && !isLoaded(name) ? "Loaded" : verb;
+				String problem = install(all.getFirst(), who);
+				tell(who, problem == null, problem != null ? problem : done + " " + name + " in " + millisSince(start) + ".");
+			} else if (!all.isEmpty()) {
+				installAll(verb, "", all, start, who);
 			}
 		});
 	}
@@ -328,8 +371,8 @@ final class ScriptManager {
 	/** @param also what was loaded before the scripts, may be empty */
 	private void installAll(String verb, String also, List<Build> builds, long start, CommandSender who) {
 		List<String> failed = builds.stream().filter(build -> install(build, who) != null).map(Build::name).toList();
-		String scripts = Plural.of(builds.size() - failed.size(), "script");
-		String what = also.isEmpty() ? scripts : builds.isEmpty() ? also : also + " and " + scripts;
+		String loaded = Plural.of(builds.size() - failed.size(), "script");
+		String what = also.isEmpty() ? loaded : builds.isEmpty() ? also : also + " and " + loaded;
 		tell(who, failed.isEmpty(), verb + " " + what + " in " + millisSince(start) + "."
 				+ (failed.isEmpty() ? "" : " " + failed.size() + " failed: " + String.join(", ", failed) + "."));
 	}
@@ -388,8 +431,13 @@ final class ScriptManager {
 	}
 
 	private void tell(CommandSender who, boolean good, String text) {
-		if (who == null) platform.log(good ? Level.INFO : Level.WARNING, text, null);
-		else who.sendMessage(Component.text(text, good ? NamedTextColor.GREEN : NamedTextColor.RED));
+		Component message = Component.text(text, good ? NamedTextColor.GREEN : NamedTextColor.RED);
+		if (who != null) {
+			who.sendMessage(message);
+		} else {
+			platform.log(good ? Level.INFO : Level.WARNING, text, null);
+			platform.tellAdmins(message);
+		}
 	}
 
 	private static String millisSince(long start) {

@@ -1,7 +1,7 @@
 # script.java
 
-Scripts like Skript's, but written in Java. Put a `.java` file in a folder, use `/script reload`, and it runs. You don't
-have to build anything or restart the server.
+Scripts like Skript's, but written in Java. Save a `.java` file in a folder, and it runs. You don't have to build
+anything or restart the server.
 
 ```java
 public class Welcome extends Script {
@@ -48,8 +48,8 @@ Java without a compiler (a JRE), script.java says so in the console and turns it
    }
    ```
 
-2. Use `/script reload Hello`, and then `/hello`.
-3. Change something, and use `/script reload Hello` again.
+2. Use `/hello`. script.java loads the script by itself when you save it.
+3. Change something and save it again.
 
 The usual Bukkit, Paper and Java classes are imported for you. Others need an `import` line, like in any Java file.
 
@@ -59,8 +59,8 @@ You need the permission `script.admin` for these. Operators have it. `/sj` works
 
 | Command | What it does |
 |---|---|
-| `/script reload <script>` | Loads a new script, or loads a script again after you changed it |
-| `/script reload all` | Does that for every script |
+| `/script reload <script>` | Loads a script again. When you save it that happens by itself, unless you turn that off in `config.yml`. |
+| `/script reload all` | Loads every script again |
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
 | `/script list` | Shows which scripts run, which have an error and which are off |

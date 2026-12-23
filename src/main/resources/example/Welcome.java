@@ -1,6 +1,6 @@
 /*
  * An example. Turn it on with /script enable Welcome.
- * Then change something here, and use /script reload Welcome to see it.
+ * Then change something here and save it: the new version runs right away.
  */
 public class Welcome extends Script {
 	@Override

@@ -16,7 +16,7 @@ On a Java without a compiler (a JRE), script.java says so in the console and tur
 
 ## first script
 
-<!-- search: hello reload begin tutorial -->
+<!-- search: hello reload save begin tutorial -->
 
 Make the file `plugins/script.java/scripts/Hello.java` with this in it. The class needs the same name as the file.
 
@@ -29,7 +29,7 @@ public class Hello extends Script {
 }
 ```
 
-Use `/script reload Hello`, and then `/hello`. Change something and use `/script reload Hello` again: the old version is gone and the new one runs.
+Save it and use `/hello`. Change something and save it again: the old version is gone and the new one runs. You don't need a command for that.
 
 `load()` runs when the script loads. In there you say which events, commands and timers it has. **The short examples go in there.** Choose "whole script" above one to get the complete file. The ones with a file name are complete already.
 
@@ -312,12 +312,14 @@ public class Basics extends Script {
 
 <!-- search: reload enable disable list save command folder permission admin off -->
 
-You need the permission `script.admin` for these commands. Operators have it. `/sj` works too.
+Scripts load by themselves when you save them, and go away when you delete their file. Everyone with the permission `script.admin` sees in the chat how that went. Operators have it.
+
+You also need it for these commands. `/sj` works too.
 
 | Command | What it does |
 |---|---|
-| `/script reload <script>` | Loads a new script, or loads a script again after you changed it |
-| `/script reload all` | Does that for every script |
+| `/script reload <script>` | Loads a script again |
+| `/script reload all` | Loads every script again, also the [shared code](script.md#shared-code) and the [settings](#settings) |
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
 | `/script list` | Shows which scripts run, which have an error and which are off |
@@ -327,7 +329,15 @@ A script is off when its name, or the name of its folder, starts with `-`. Disab
 
 Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/script reload parkour` is enough when there's only one with that name.
 
-To remove a script, delete its file and use `/script reload` one more time.
+## settings
+
+<!-- search: config.yml option reload save automatic auto off -->
+
+They're in `plugins/script.java/config.yml`. Use `/script reload all` after you change one.
+
+| Setting | What it does |
+|---|---|
+| `reload-on-save` | With `true`, scripts load by themselves when you save them. With `false` you use `/script reload` for that. |
 
 ## autocomplete
 

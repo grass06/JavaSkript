@@ -29,6 +29,8 @@ class ScriptManagerTest extends ScriptFolderTest {
 		write("games/--Race.java", "");
 		write("-unused/Shop.java", "");
 		write("notes.txt", "");
+		write(".Hidden.java", "");
+		write("games/.history/Parkour_1.java", "");
 		assertEquals(List.of(
 				new ScriptFile("-unused/Shop", folder.resolve("-unused/Shop.java"), false),
 				new ScriptFile("games/Parkour", folder.resolve("games/Parkour.java"), true),
@@ -150,7 +152,7 @@ class ScriptManagerTest extends ScriptFolderTest {
 		manager.loadAll();
 		write("games/Parkour.java", says("Parkour", "go"));
 		manager.reload("parkour.java", steve.sender());
-		assertMessage("Reloaded games/Parkour in \\d+ ms\\.");
+		assertMessage("Loaded games/Parkour in \\d+ ms\\.");
 		assertEquals("[games/Parkour] go", platform.logged().getLast());
 	}
 
@@ -318,7 +320,7 @@ class ScriptManagerTest extends ScriptFolderTest {
 			Files.writeString(zip.getPath("/Shop.java"), says("Shop", "upper"));
 			Files.writeString(zip.getPath("/shop.java"), says("shop", "lower"));
 			manager.reload("shop", steve.sender());
-			assertMessage("Reloaded shop in \\d+ ms\\.");
+			assertMessage("Loaded shop in \\d+ ms\\.");
 			manager.reload("SHOP", steve.sender());
 			assertEquals("SHOP could mean Shop or shop. Use the full name.", steve.messages().getLast());
 		}
@@ -403,10 +405,11 @@ class ScriptManagerTest extends ScriptFolderTest {
 	void aReloadShowsRuntimeErrorsAgain() throws IOException {
 		write("Fails.java", script("Fails", "on(TestEvent.class, event -> { throw new IllegalStateException(\"x\"); });"));
 		manager.loadAll();
+		platform.adminMessages.clear();
 		platform.fire(new TestEvent(""));
 		platform.fire(new TestEvent(""));
 		assertEquals(1, platform.adminMessages.size());
-		manager.reload("Fails", null);
+		manager.reload("Fails", steve.sender());
 		platform.fire(new TestEvent(""));
 		assertEquals(2, platform.adminMessages.size());
 	}

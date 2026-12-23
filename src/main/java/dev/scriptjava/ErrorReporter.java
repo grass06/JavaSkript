@@ -31,7 +31,7 @@ final class ErrorReporter {
 		this.clockMillis = clockMillis;
 	}
 
-	/** @param who also gets the errors in chat, may be null */
+	/** @param who also gets the errors in chat, null for all admins */
 	void compileErrors(List<CompileError> errors, CommandSender who) {
 		for (CompileError error : errors.subList(0, Math.min(errors.size(), MAX_COMPILE_ERRORS))) {
 			formatCompileError(error).forEach(this::logError);
@@ -47,7 +47,7 @@ final class ErrorReporter {
 
 	/**
 	 * @param place where it happened, like "Shop.java line 8"
-	 * @param who also gets the error in chat, may be null
+	 * @param who also gets the error in chat, null for all admins
 	 */
 	void loadError(String place, Throwable error, CommandSender who) {
 		String text = formatError(place, "load", error);
@@ -140,7 +140,8 @@ final class ErrorReporter {
 	}
 
 	/** The console already has it in its log. */
-	private static void tell(CommandSender who, Component message) {
-		if (who != null && !(who instanceof ConsoleCommandSender)) who.sendMessage(message);
+	private void tell(CommandSender who, Component message) {
+		if (who == null) platform.tellAdmins(message);
+		else if (!(who instanceof ConsoleCommandSender)) who.sendMessage(message);
 	}
 }

@@ -53,7 +53,7 @@ export function HomePage(): ReactElement {
 		<>
 			<h1 className="text-xl text-accent max-[342px]:text-lg">script.java</h1>
 			<p className="my-3 max-w-220">
-				Scripts for your Minecraft server, written in Java. Put a <Code text=".java" /> file in a folder, use <Code text="/script reload" />, and it runs. You don't have to build anything or restart the server.
+				Scripts for your Minecraft server, written in Java. Save a <Code text=".java" /> file in a folder, and it runs. You don't have to build anything or restart the server.
 			</p>
 			<p className="my-3 max-w-220">
 				There's an example here for everything it can do. Do you know Skript? Then see <TextLink to="/start/from-skript">how it looks in Java</TextLink>.
