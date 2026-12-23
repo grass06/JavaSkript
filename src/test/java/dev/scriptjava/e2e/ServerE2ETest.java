@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -328,6 +329,64 @@ class ServerE2ETest {
 
 	@Test
 	@Order(9)
+	void codeRunsRightAway() throws IOException {
+		server.send("script run List.of(world(\"world\").getName(), players().size(), sender.getName(), player == null)");
+		server.waitFor("= [world, 0, CONSOLE, true]");
+		server.send("script run int a = 5; log(a); a * 2");
+		server.waitFor("[run] 5");
+		server.waitFor("= 10");
+		server.send("script run brodcast(\"hi\")");
+		server.waitFor("/script run: cannot find symbol: method brodcast(String)");
+		server.send("script run later(1, () -> world(\"nowhere\").getName())");
+		server.waitFor("Error in /script run (later): NullPointerException: ");
+
+		server.send("script run every(2, () -> broadcast(\"<green>typed\")); command(\"e2etyped\", (sender, args) -> log(\"used\"))");
+		server.waitFor("Done.");
+		server.waitFor("typed");
+		assertEquals(List.of("used"), loggedBy("run", server.run("e2etyped")));
+		assertHas(server.run("script run"), "Stopped what the last code started.");
+		assertUnknown("e2etyped");
+
+		loadRobot();
+		server.run("robot Steve join");
+		server.run("op Steve");
+		server.run("robot Steve heard");
+		server.run("robot Steve use script run player.getName()");
+		String refused = steveHeard();
+		assertTrue(refused.startsWith("Operators can't run code, because it can do anything on the server's computer."), refused);
+		server.run("robot Steve leave");
+		Files.writeString(scripts.resolveSibling("config.yml"), "reload-on-save: false\noperators-can-run-code: true\n");
+		server.send("script reload all");
+		server.waitFor("Reloaded 4 scripts in ");
+		server.run("robot Steve join");
+		server.send("robot Steve use script run log(\"hi from \" + player.getName()); sender == player");
+		server.waitFor("[run] hi from Steve");
+		assertEquals("= true", steveHeard());
+		List<String> examples = Examples.typed();
+		assertTrue(examples.size() > 3, examples.toString());
+		for (String code : examples) {
+			server.send("robot Steve use script run " + code);
+			server.send("robot Steve use script run log(\"next\")");
+			server.waitFor("[run] next");
+			List<String> heard = loggedBy("Robot", server.run("robot Steve heard"));
+			assertTrue(heard.stream().anyMatch(line -> line.startsWith("Steve heard = ")) || Collections.frequency(heard, "Steve heard Done.") == 2, code + ": " + heard);
+		}
+
+		server.run("deop Steve");
+		server.run("robot Steve leave");
+		Files.delete(scripts.resolve("Robot.java"));
+		reloadOnSave(false);
+		server.send("script reload all");
+		server.waitFor("Reloaded 3 scripts in ");
+	}
+
+	/** The last thing. */
+	private static String steveHeard() {
+		return loggedBy("Robot", server.run("robot Steve heard")).getLast().replace("Steve heard ", "");
+	}
+
+	@Test
+	@Order(10)
 	void runtimeErrorsNameTheLineAndNothingElseBreaks() {
 		List<String> said = server.run("e2efail x");
 		assertHas(said, "Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"");
@@ -336,7 +395,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(10)
+	@Order(11)
 	void aCompileErrorKeepsTheOldVersion() throws IOException {
 		script("Main", MAIN.replace("log(\"v1 unloaded\");", "lgo(\"oops\");"));
 		server.send("script reload Main");
@@ -349,7 +408,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(11)
+	@Order(12)
 	void aFailingLoadBringsTheOldVersionBack() throws IOException {
 		script("Main", MAIN.replace("v1", "v2").replace("on(ServerCommandEvent.class", "int boom = 1 / 0;\n\t\ton(ServerCommandEvent.class"));
 		server.send("script reload Main");
@@ -360,14 +419,14 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(12)
+	@Order(13)
 	void aReloadReplacesEverything() throws IOException {
 		load("Main", MAIN.replace("v1", "v3"));
 		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
 	}
 
 	@Test
-	@Order(13)
+	@Order(14)
 	void aScriptThatNeverLoadsLeavesNothing() throws IOException {
 		script("Half", """
 				public class Half extends Script {
@@ -390,7 +449,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(14)
+	@Order(15)
 	void takenCommandsComeBack() throws IOException {
 		assertHas(server.run("helpercmd"), "the helper's own command");
 		assertHas(server.run("seed"), "Seed: ");
@@ -414,7 +473,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(15)
+	@Order(16)
 	void commandsSurviveTheServersOwnReload() {
 		server.send("minecraft:reload");
 		server.waitFor("Reloading!");
@@ -424,7 +483,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(16)
+	@Order(17)
 	void disablingRenamesTheFile() {
 		List<String> said = server.run("script disable main");
 		assertEquals(List.of("v3 unloaded"), loggedBy("Main", said));
@@ -437,7 +496,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(17)
+	@Order(18)
 	void variablesSurviveARestart() throws Exception {
 		script("Vars", """
 				import org.bukkit.enchantments.Enchantment;
@@ -483,7 +542,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(18)
+	@Order(19)
 	void allScriptsLoadWhenTheServerStarts() {
 		String loaded = server.allLines().stream().filter(line -> line.contains("[script.java] Loaded ")).toList().getLast();
 		assertTrue(Pattern.compile("Loaded 4 scripts in \\d+ ms\\.$").matcher(loaded).find(), loaded);
@@ -492,7 +551,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(19)
+	@Order(20)
 	void reloadAllFollowsTheFolder() throws IOException {
 		Files.delete(scripts.resolve("Tasks.java"));
 		Files.delete(scripts.resolve("Uses.java"));
@@ -506,7 +565,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(20)
+	@Order(21)
 	void worksAfterBukkitsReload() {
 		server.send("bukkit:reload confirm");
 		server.waitFor("[Main] v4 unloaded");
@@ -516,7 +575,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(21)
+	@Order(22)
 	void savingAScriptIsEnough() throws Exception {
 		Files.delete(scripts.resolve("Vars.java"));
 		Path config = scripts.resolveSibling("config.yml");
@@ -567,7 +626,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(22)
+	@Order(23)
 	void everyExampleLoads() throws IOException {
 		Files.createDirectory(scripts.resolve("examples"));
 		Map<String, String> examples = Examples.all();
@@ -582,7 +641,7 @@ class ServerE2ETest {
 
 	/** Steve tries the ones for players, and the console the others. If one of them fails, the last test finds it in the log. */
 	@Test
-	@Order(23)
+	@Order(24)
 	void commandsOfExamplesRun() throws IOException {
 		loadRobot();
 		server.run("robot Steve join");
@@ -630,7 +689,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(24)
+	@Order(25)
 	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
 		List<Examples.Mistake> mistakes = Examples.mistakes();
 		assertTrue(mistakes.size() > 5, mistakes.toString());
@@ -647,7 +706,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(25)
+	@Order(26)
 	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();
@@ -669,6 +728,9 @@ class ServerE2ETest {
 		List<String> expected = new ArrayList<>(List.of(
 				"Error in shared/Bank.java line 5, called by Shop.java line 4 (/e2eshop): IllegalArgumentException: no loans",
 				"shared/Bank.java line 7: cannot find symbol: variable amont",
+				"/script run: cannot find symbol: method brodcast(String)",
+				"Error in /script run (later): NullPointerException: Cannot invoke \"org.bukkit.World.getName()\""
+						+ " because the return value of \"RunCode.world(String)\" is null",
 				"Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"",
 				"Main.java line 15: cannot find symbol: method lgo(String)",
 				"Error in Main.java line 8 (load): ArithmeticException: / by zero",

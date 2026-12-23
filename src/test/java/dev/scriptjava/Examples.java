@@ -18,6 +18,7 @@ public final class Examples {
 	/** A topic like "## who did it", or a block of code. Code that belongs to a step in a list is indented along with it. */
 	private static final Pattern PART = Pattern.compile("(?ms)^## (?<topic>.+?)$|^(?<indent> *)```(?<kind>[^\n]*)\n(?<code>.*?)^ *```$");
 	private static final Pattern EVENT = Pattern.compile("(?m)^\\| `(\\w+Event)` \\|");
+	private static final Pattern TYPED = Pattern.compile("(?m)^\\| `/script run (.+?)` \\|");
 	private static final Pattern NAME = Pattern.compile("public class (\\w+) extends Script");
 	private static final Pattern SHARED = Pattern.compile("java (shared/\\w+)\\.java");
 
@@ -74,6 +75,11 @@ public final class Examples {
 
 	static List<String> eventsInDocs() throws IOException {
 		return EVENT.matcher(docsText()).results().map(found -> found.group(1)).toList();
+	}
+
+	/** Code that's there to be typed after /script run. */
+	public static List<String> typed() throws IOException {
+		return TYPED.matcher(docsText()).results().map(found -> found.group(1)).filter(code -> !code.equals("<code>")).toList();
 	}
 
 	/** The ones that are wrong on purpose. What the console says comes right after them. */

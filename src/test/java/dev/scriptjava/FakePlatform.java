@@ -121,6 +121,11 @@ final class FakePlatform implements Platform {
 		while (!waiting.isEmpty()) waiting.poll().run();
 	}
 
+	/** Threads can also finish in another order than they started. */
+	void finishNewestAsyncFirst() {
+		while (!waiting.isEmpty()) waiting.pollLast().run();
+	}
+
 	Command command(String name) {
 		return commands.stream().filter(command -> command.getName().equals(name)).findFirst().orElse(null);
 	}

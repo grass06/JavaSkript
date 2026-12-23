@@ -3,3 +3,8 @@
 # Whether scripts load by themselves when you save them.
 # With false you use /script reload for that.
 reload-on-save: true
+
+# Whether every operator can use /script run <code>. The console always can.
+# Careful: that code can do anything on the computer the server runs on, like
+# reading and deleting files. For one player there's the permission script.run.
+operators-can-run-code: false

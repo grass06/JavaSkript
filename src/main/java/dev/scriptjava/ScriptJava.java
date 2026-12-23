@@ -12,6 +12,7 @@ import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -23,11 +24,11 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 	private static final long AUTOSAVE_TICKS = 5 * 60 * 20;
 	private static final long LOOK_TICKS = 10;
 
+	private final Settings settings = new Settings(this::readConfig);
 	private Path variablesFile;
 	private ScriptCompiler compiler;
 	private ScriptManager scripts;
 	private boolean scriptsLoaded;
-	private volatile boolean reloadOnSave;
 
 	@Override
 	public void onEnable() {
@@ -50,22 +51,22 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 			return;
 		}
 
-		readConfig();
+		settings.read();
 		Platform platform = new BukkitPlatform(this);
 		compiler = new ScriptCompiler(findClasspath());
 		scripts = new ScriptManager(scriptsFolder, sharedFolder, compiler, platform,
 				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader());
-		getCommand("script").setExecutor(new AdminCommand(scripts, this::readConfig, this::saveVariables));
+		getCommand("script").setExecutor(new AdminCommand(scripts, settings, this::saveVariables));
 		getServer().getPluginManager().registerEvents(this, this);
 		// For when the server is running already and that event is over.
 		getServer().getScheduler().runTask(this, this::loadScripts);
 		getServer().getScheduler().runTaskTimerAsynchronously(this, this::autosave, AUTOSAVE_TICKS, AUTOSAVE_TICKS);
 	}
 
-	private void readConfig() {
+	private FileConfiguration readConfig() {
 		saveDefaultConfig();
 		reloadConfig();
-		reloadOnSave = getConfig().getBoolean("reload-on-save");
+		return getConfig();
 	}
 
 	private void writeExample(Path scriptsFolder) throws IOException {
@@ -93,7 +94,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 		scriptsLoaded = true;
 		scripts.loadAll();
 		getServer().getScheduler().runTaskTimerAsynchronously(this, () -> {
-			if (reloadOnSave) scripts.lookForChanges();
+			if (settings.reloadOnSave()) scripts.lookForChanges();
 		}, LOOK_TICKS, LOOK_TICKS);
 	}
 

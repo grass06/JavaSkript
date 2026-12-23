@@ -47,6 +47,7 @@ class ErrorReporterTest {
 				ErrorReporter.formatError("Welcome.java line 12", "PlayerJoinEvent", error));
 		assertEquals("Error in Welcome.java (load): NullPointerException",
 				ErrorReporter.formatError("Welcome.java", "load", new NullPointerException()));
+		assertEquals("Error in /script run: IllegalStateException: no world", ErrorReporter.formatError("/script run", "", error));
 	}
 
 	@Test
@@ -100,7 +101,7 @@ class ErrorReporterTest {
 	void consoleIsNotToldTwice() {
 		FakeSender console = FakeSender.console();
 		reporter.compileErrors(List.of(TYPO), console.sender());
-		reporter.loadError("Welcome.java line 3", new IllegalStateException("x"), console.sender());
+		reporter.startError("Welcome.java line 3", "load", new IllegalStateException("x"), console.sender());
 		assertEquals(List.of(), console.messages());
 		assertEquals(4, platform.logs.size());
 		assertEquals(List.of(), platform.adminMessages);
@@ -109,7 +110,7 @@ class ErrorReporterTest {
 	@Test
 	void withoutAnyoneInParticularAdminsHearIt() {
 		reporter.compileErrors(List.of(TYPO), null);
-		reporter.loadError("Welcome.java line 3", new IllegalStateException("x"), null);
+		reporter.startError("Welcome.java line 3", "load", new IllegalStateException("x"), null);
 		assertEquals(4, platform.logs.size());
 		assertEquals(List.of("Welcome.java line 12: cannot find symbol: method sendMesage(String)", "  event.getPlayer().sendMesage(\"hi\");",
 				"Error in Welcome.java line 3 (load): IllegalStateException: x"), platform.adminMessages);
@@ -119,7 +120,7 @@ class ErrorReporterTest {
 	void loadErrorsGoToTheConsoleAndToWhoAsked() {
 		FakeSender steve = FakeSender.player("Steve");
 		Throwable error = new IllegalStateException("x");
-		reporter.loadError("Welcome.java line 3", error, steve.sender());
+		reporter.startError("Welcome.java line 3", "load", error, steve.sender());
 		assertEquals(List.of("Error in Welcome.java line 3 (load): IllegalStateException: x"), steve.messages());
 		assertEquals(steve.messages(), platform.logged());
 		assertSame(error, platform.logs.getFirst().error());

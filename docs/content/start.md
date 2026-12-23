@@ -323,21 +323,42 @@ You also need it for these commands. `/sj` works too.
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
 | `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script run <code>` | Runs a bit of Java right away. See [try code](#try-code). |
 | `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 
 A script is off when its name, or the name of its folder, starts with `-`. Disabling a script puts that in front of its name.
 
 Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/script reload parkour` is enough when there's only one with that name.
 
+## try code
+
+<!-- search: run eval evaluate effect command test debug execute quick console -->
+
+`/script run` runs a bit of Java right away, without a file. It can do everything a script can. `sender` is who typed it, and `player` too when that's a player.
+
+| You type | What it does |
+|---|---|
+| `/script run 1 + 2` | Says `= 3` |
+| `/script run player.getLocation()` | Shows exactly where you are |
+| `/script run vars.getInt("coins." + player.getUniqueId())` | Shows what's in a variable |
+| `/script run player.heal(20); player.setFoodLevel(20)` | Does one thing after the other |
+| `/script run broadcast("<rainbow>Hello!")` | Lets you see how that looks |
+| `/script run every(20, () -> player.sendActionBar(text(player.getPing() + " ms")))` | Goes on until the next `/script run` |
+
+A timer, an event or a command that it starts stays until you run something else. `/script run` with nothing after it only stops that.
+
+At first it only works in the console. Code can do anything on the computer your server runs on, and operators normally can't. To use it in the game, change [`operators-can-run-code`](#settings), or give someone the permission `script.run`.
+
 ## settings
 
-<!-- search: config.yml option reload save automatic auto off -->
+<!-- search: config.yml option reload save automatic auto off operator run code -->
 
 They're in `plugins/script.java/config.yml`. Use `/script reload all` after you change one.
 
 | Setting | What it does |
 |---|---|
 | `reload-on-save` | With `true`, scripts load by themselves when you save them. With `false` you use `/script reload` for that. |
+| `operators-can-run-code` | With `true`, every operator can use [`/script run`](#try-code). Only do this when you trust all of them with the computer your server runs on. |
 
 ## autocomplete
 

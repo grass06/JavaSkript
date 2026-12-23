@@ -39,6 +39,6 @@ abstract class RunningScriptTest {
 	}
 
 	ScriptRuntime runtime(ScriptClassLoader loader) {
-		return new ScriptRuntime("Test", platform, reporter, loader);
+		return new ScriptRuntime("Test", "Test.java", platform, reporter, loader);
 	}
 }

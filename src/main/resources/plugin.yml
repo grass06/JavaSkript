@@ -7,7 +7,7 @@ author: grass06
 website: https://github.com/grass06/script.java
 commands:
   script:
-    description: Reload, enable, disable and list scripts.
+    description: Reload, enable, disable and list scripts, and run code.
     usage: /script
     aliases: [sj]
     permission: script.admin
@@ -15,3 +15,6 @@ permissions:
   script.admin:
     description: Manage scripts and see their errors.
     default: op
+  script.run:
+    description: Run code with /script run. That code can do anything on the server's computer.
+    default: false

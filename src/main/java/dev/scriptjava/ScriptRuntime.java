@@ -34,6 +34,7 @@ final class ScriptRuntime {
 	private static final ThreadLocal<ScriptRuntime> CREATING = new ThreadLocal<>();
 
 	private final String name;
+	private final String fileName;
 	private final Platform platform;
 	private final ErrorReporter reporter;
 	private final ScriptClassLoader loader;
@@ -50,8 +51,9 @@ final class ScriptRuntime {
 	private volatile Script script;
 	private volatile boolean closed;
 
-	ScriptRuntime(String name, Platform platform, ErrorReporter reporter, ScriptClassLoader loader) {
+	ScriptRuntime(String name, String fileName, Platform platform, ErrorReporter reporter, ScriptClassLoader loader) {
 		this.name = name;
+		this.fileName = fileName;
 		this.platform = platform;
 		this.reporter = reporter;
 		this.loader = loader;
@@ -136,7 +138,6 @@ final class ScriptRuntime {
 			code.run();
 			return true;
 		} catch (Throwable error) {
-			String fileName = name + ".java";
 			reporter.runtimeError(fileName, StackLines.place(error, fileName, loader), where, error);
 			return false;
 		}

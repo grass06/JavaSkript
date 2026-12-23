@@ -13,42 +13,50 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
 
 /** The /script command. */
 final class AdminCommand implements TabExecutor {
-	private static final List<String> SUBCOMMANDS = List.of("reload", "enable", "disable", "list", "save");
+	static final List<String> SUBCOMMANDS = List.of("reload", "enable", "disable", "list", "run", "save");
 
 	private final ScriptManager scripts;
-	private final Runnable readConfig;
+	private final Settings settings;
 	private final Consumer<CommandSender> saveVariables;
 
-	AdminCommand(ScriptManager scripts, Runnable readConfig, Consumer<CommandSender> saveVariables) {
+	AdminCommand(ScriptManager scripts, Settings settings, Consumer<CommandSender> saveVariables) {
 		this.scripts = scripts;
-		this.readConfig = readConfig;
+		this.settings = settings;
 		this.saveVariables = saveVariables;
 	}
 
 	@Override
 	public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
 		String what = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
-		// Folders can have spaces in their name.
-		String script = args.length < 2 ? "" : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+		// The name of a script, which can have spaces in its folders, or code.
+		String rest = args.length < 2 ? "" : String.join(" ", Arrays.copyOfRange(args, 1, args.length));
 		switch (what) {
 			case "reload" -> {
-				if (script.isEmpty()) askForScript(sender, "Use /script reload <script> or /script reload all.");
-				else if (script.equalsIgnoreCase("all")) reloadAll(sender);
-				else scripts.reload(script, sender);
+				if (rest.isEmpty()) askForScript(sender, "Use /script reload <script> or /script reload all.");
+				else if (rest.equalsIgnoreCase("all")) reloadAll(sender);
+				else scripts.reload(rest, sender);
 			}
 			case "enable" -> {
-				if (script.isEmpty()) askForScript(sender, "Use /script enable <script>.");
-				else scripts.enable(script, sender);
+				if (rest.isEmpty()) askForScript(sender, "Use /script enable <script>.");
+				else scripts.enable(rest, sender);
 			}
 			case "disable" -> {
-				if (script.isEmpty()) askForScript(sender, "Use /script disable <script>.");
-				else scripts.disable(script, sender);
+				if (rest.isEmpty()) askForScript(sender, "Use /script disable <script>.");
+				else scripts.disable(rest, sender);
 			}
 			case "list" -> list(sender);
+			case "run" -> {
+				if (canRunCode(sender)) scripts.run(rest, sender);
+				else send(sender, NamedTextColor.RED, "Operators can't run code, because it can do anything on the server's computer."
+						+ " To allow it, change operators-can-run-code in plugins/script.java/config.yml,"
+						+ " or give someone the permission script.run.");
+			}
 			case "save" -> saveVariables.accept(sender);
 			default -> help(sender);
 		}
@@ -56,8 +64,14 @@ final class AdminCommand implements TabExecutor {
 	}
 
 	private void reloadAll(CommandSender sender) {
-		readConfig.run();
+		settings.read();
 		scripts.reloadAll(sender);
+	}
+
+	/** Not everyone who can manage scripts: an operator only has power in the game, and code reaches further. */
+	private boolean canRunCode(CommandSender sender) {
+		return sender instanceof ConsoleCommandSender || sender.hasPermission("script.run")
+				|| settings.operatorsCanRunCode() && sender instanceof Player && sender.isOp();
 	}
 
 	private static void askForScript(CommandSender sender, String usage) {
@@ -71,6 +85,7 @@ final class AdminCommand implements TabExecutor {
 		help(sender, "enable <script>", "turn a disabled script on");
 		help(sender, "disable <script>", "turn a script off");
 		help(sender, "list", "show all scripts");
+		help(sender, "run <code>", "run some Java right away");
 		help(sender, "save", "save the variables now");
 	}
 

@@ -64,6 +64,7 @@ You need the permission `script.admin` for these. Operators have it. `/sj` works
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
 | `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script run <code>` | Runs a bit of Java right away. Only the console can do that, until you change it in `config.yml`. |
 | `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 
 A script is off when its name, or the name of its folder, starts with `-`.

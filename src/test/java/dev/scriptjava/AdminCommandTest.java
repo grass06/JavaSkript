@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ class AdminCommandTest {
 	private final FakePlatform platform = new FakePlatform();
 	private final FakeSender steve = FakeSender.player("Steve");
 	private final List<CommandSender> saves = new ArrayList<>();
+	private final YamlConfiguration config = new YamlConfiguration();
 	private int configReads;
 	private ScriptManager manager;
 	private AdminCommand command;
@@ -41,7 +43,10 @@ class AdminCommandTest {
 		Files.writeString(folder.resolve("-old/Shop.java"), "");
 		manager = new ScriptManager(folder, sharedFolder, COMPILER, platform, new ErrorReporter(platform, () -> 0),
 				getClass().getClassLoader());
-		command = new AdminCommand(manager, () -> configReads++, saves::add);
+		command = new AdminCommand(manager, new Settings(() -> {
+			configReads++;
+			return config;
+		}), saves::add);
 	}
 
 	@AfterAll
@@ -59,9 +64,10 @@ class AdminCommandTest {
 				"/script enable <script> - turn a disabled script on",
 				"/script disable <script> - turn a script off",
 				"/script list - show all scripts",
+				"/script run <code> - run some Java right away",
 				"/script save - save the variables now"), steve.messages());
 		run("dance");
-		assertEquals(14, steve.messages().size());
+		assertEquals(16, steve.messages().size());
 	}
 
 	@Test
@@ -78,6 +84,30 @@ class AdminCommandTest {
 		run("save");
 		assertEquals(List.of(steve.sender()), saves);
 		assertEquals(1, configReads);
+	}
+
+	@Test
+	void notEveryoneCanRunCode() {
+		String no = "Operators can't run code, because it can do anything on the server's computer."
+				+ " To allow it, change operators-can-run-code in plugins/script.java/config.yml, or give someone the permission script.run.";
+		run("run", "1", "+", "2");
+		steve.op = true;
+		run("run", "1", "+", "2");
+		assertEquals(List.of(no, no), steve.messages());
+		config.set("operators-can-run-code", true);
+		run("reload", "all");
+		run("run", "1", "+", "2");
+		assertEquals("= 3", steve.messages().getLast());
+		steve.op = false;
+		run("run", "1");
+		assertEquals(no, steve.messages().getLast());
+
+		config.set("operators-can-run-code", false);
+		run("reload", "all");
+		for (FakeSender allowed : List.of(FakeSender.console(), FakeSender.player("Alex", "script.run"))) {
+			command.onCommand(allowed.sender(), null, "script", new String[] {"RUN", "1 + 3"});
+			assertEquals(List.of("= 4"), allowed.messages());
+		}
 	}
 
 	@Test
@@ -127,8 +157,9 @@ class AdminCommandTest {
 
 	@Test
 	void completesSubcommandsAndScripts() {
-		assertEquals(List.of("reload", "enable", "disable", "list", "save"), complete(""));
+		assertEquals(List.of("reload", "enable", "disable", "list", "run", "save"), complete(""));
 		assertEquals(List.of("reload"), complete("RE"));
+		assertEquals(List.of(), complete("run", ""));
 		assertEquals(List.of("all", "Bad", "Good", "my games/Parkour"), complete("reload", ""));
 		assertEquals(List.of("my games/Parkour"), complete("reload", "park"));
 		assertEquals(List.of("Bad", "Good", "my games/Parkour"), complete("disable", ""));

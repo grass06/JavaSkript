@@ -221,7 +221,7 @@ class SharedCodeTest extends ScriptFolderTest {
 		write("Shop.java", says("Shop", ""));
 		write("Arena.java", script("Arena", "Shop.open();\n Shop shop = null;\n Nope.open();"));
 		manager.reload("Arena", steve.sender());
-		String hint = ". That's a script, and other files can only use what's in the shared folder.";
+		String hint = ". That's a script, and other code can only use what's in the shared folder.";
 		assertEquals(List.of("Arena.java line 3: cannot find symbol: variable Shop" + hint, "Arena.java line 4: cannot find symbol: class Shop" + hint,
 				"Arena.java line 5: cannot find symbol: variable Nope"),
 				steve.messages().stream().filter(message -> message.startsWith("Arena.java")).toList());

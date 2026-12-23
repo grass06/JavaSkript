@@ -46,11 +46,14 @@ final class ErrorReporter {
 	}
 
 	/**
+	 * Reports an error in something that someone just started.
+	 *
 	 * @param place where it happened, like "Shop.java line 8"
+	 * @param running like "load", or empty when the place says enough
 	 * @param who also gets the error in chat, null for all admins
 	 */
-	void loadError(String place, Throwable error, CommandSender who) {
-		String text = formatError(place, "load", error);
+	void startError(String place, String running, Throwable error, CommandSender who) {
+		String text = formatError(place, running, error);
 		platform.log(Level.SEVERE, text, error);
 		tell(who, Component.text(text, NamedTextColor.RED));
 	}
@@ -98,7 +101,7 @@ final class ErrorReporter {
 		Throwable shown = unwrap(error);
 		String type = shown.getClass().getSimpleName();
 		String message = shown.getMessage() == null ? "" : ": " + shown.getMessage().strip().replaceAll("\\s*\\R\\s*", " ");
-		return "Error in " + place + " (" + running + "): " + type + message;
+		return "Error in " + place + (running.isEmpty() ? "" : " (" + running + ")") + ": " + type + message;
 	}
 
 	/** Errors in static fields arrive wrapped in one that says nothing. */

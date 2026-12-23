@@ -124,6 +124,15 @@ final class ScriptBuilder {
 			if (!SourceVersion.isIdentifier(file.shortName()) || SourceVersion.isKeyword(file.shortName())) {
 				return failed(name, "a Java class can't have this name. Name the file after its class, like MyScript.java.");
 			}
+			return build(name, text, shared);
+		} catch (Throwable e) {
+			return new Build(name, null, List.of(explain(name + ScriptFile.EXTENSION, e)));
+		}
+	}
+
+	/** Compiles one script that uses the shared code. */
+	Build build(String name, String text, Shared shared) {
+		try {
 			CompileResult result = compiler.compile(Map.of(name, text), shared.classes());
 			if (!result.ok()) return new Build(name, null, withHints(result.errors()));
 			ClassLoader others = result.usesLibrary() ? shared.loader() : parent;
@@ -163,7 +172,7 @@ final class ScriptBuilder {
 			Matcher unknown = UNKNOWN_CLASS.matcher(error.message());
 			if (!unknown.matches() || !others.contains(unknown.group(1))) return error;
 			return new CompileError(error.file(), error.line(), error.column(), error.message()
-					+ ". That's a script, and other files can only use what's in the shared folder.", error.sourceLine());
+					+ ". That's a script, and other code can only use what's in the shared folder.", error.sourceLine());
 		}).toList();
 	}
 }

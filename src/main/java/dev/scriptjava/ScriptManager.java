@@ -48,6 +48,7 @@ final class ScriptManager {
 	private final SourceFolder scripts;
 	private final SourceFolder sharedFiles;
 	private final ScriptBuilder builder;
+	private final CodeRunner codeRunner;
 	private final Platform platform;
 	private final ErrorReporter reporter;
 
@@ -67,6 +68,7 @@ final class ScriptManager {
 		this.scripts = new SourceFolder(scriptsFolder);
 		this.sharedFiles = new SourceFolder(sharedFolder);
 		this.builder = new ScriptBuilder(scripts, sharedFiles, compiler, platform, parent);
+		this.codeRunner = new CodeRunner(new CodeBuilder(builder), platform, reporter);
 		this.platform = platform;
 		this.reporter = reporter;
 	}
@@ -150,6 +152,7 @@ final class ScriptManager {
 		long start = System.nanoTime();
 		List<ScriptFile> files = scripts.enabledFiles();
 		buildThen(true, files, List.of(), builds -> {
+			codeRunner.stop();
 			Set<String> names = files.stream().map(ScriptFile::name).collect(Collectors.toSet());
 			List.copyOf(running.keySet()).stream().filter(name -> !names.contains(name)).forEach(this::unload);
 			problems.keySet().retainAll(names);
@@ -221,7 +224,13 @@ final class ScriptManager {
 		if (newShared || !saved.isEmpty()) update("Reloaded", saved, null);
 	}
 
+	/** Runs code that someone typed. What it starts goes on until the next code runs, or until everything is reloaded. */
+	void run(String code, CommandSender who) {
+		codeRunner.run(code, shared, who);
+	}
+
 	void unloadAll() {
+		codeRunner.stop();
 		List.copyOf(running.keySet()).reversed().forEach(this::unload);
 	}
 
@@ -413,14 +422,14 @@ final class ScriptManager {
 		String fileName = name + ScriptFile.EXTENSION;
 		reporter.forget(fileName);
 		ScriptClassLoader loader = version.newLoader();
-		ScriptRuntime runtime = new ScriptRuntime(name, platform, reporter, loader);
+		ScriptRuntime runtime = new ScriptRuntime(name, fileName, platform, reporter, loader);
 		try {
 			runtime.start(loader.loadClass(version.mainClass()).asSubclass(Script.class));
 			running.put(name, new Running(version, runtime));
 			return null;
 		} catch (Throwable error) {
 			String place = StackLines.place(error, fileName, loader);
-			reporter.loadError(place, error, who);
+			reporter.startError(place, "load", error, who);
 			return ErrorReporter.formatError(place, "load", error);
 		}
 	}
