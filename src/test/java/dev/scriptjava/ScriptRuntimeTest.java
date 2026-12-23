@@ -27,7 +27,6 @@ class ScriptRuntimeTest {
 	private static final ScriptCompiler COMPILER = new ScriptCompiler(TestClasspath.paths());
 
 	private final FakePlatform platform = new FakePlatform();
-	private final Variables variables = new Variables();
 	private final ErrorReporter reporter = new ErrorReporter(platform, () -> 0);
 	private final ScriptRuntime runtime = runtime(new ScriptClassLoader(Map.of(), getClass().getClassLoader()));
 	private final List<String> heard = new ArrayList<>();
@@ -57,8 +56,7 @@ class ScriptRuntimeTest {
 	void scriptsAreOnlyCreatedByThePlugin() throws Throwable {
 		String message = "Scripts are started by script.java, not with new. Put this one in its own file in the scripts folder.";
 		assertEquals(message, assertThrows(IllegalStateException.class, TestScript::new).getMessage());
-		TestScript script = start(it -> assertEquals(message, assertThrows(IllegalStateException.class, TestScript::new).getMessage()));
-		assertSame(variables, script.vars);
+		start(script -> assertEquals(message, assertThrows(IllegalStateException.class, TestScript::new).getMessage()));
 	}
 
 	@Test
@@ -384,6 +382,32 @@ class ScriptRuntimeTest {
 	}
 
 	@Test
+	void otherClassesCanUseWhatAScriptHas() throws Throwable {
+		ScriptClassLoader loader = compile("Test", """
+				public class Test extends Script {
+					@Override
+					public void load() { new Round(this).start(); }
+				}
+
+				class Round {
+					private final Script script;
+
+					Round(Script script) { this.script = script; }
+
+					void start() {
+						vars.set("-round", 1);
+						script.later(seconds(1), () -> script.log("round " + vars.getInt("-round")));
+						script.on(TestEvent.class, event -> script.log(escape("<red>") + event.text()));
+					}
+				}
+				""");
+		runtime(loader).start(loader.loadClass("Test").asSubclass(Script.class));
+		platform.tick(20);
+		platform.fire(new TestEvent("event"));
+		assertEquals(List.of("[Test] round 1", "[Test] \\<red>event"), platform.logged());
+	}
+
+	@Test
 	void autoImportsCoverTheScriptApi() {
 		assertNotNull(compile("Everything", """
 				public class Everything extends Script {
@@ -424,7 +448,7 @@ class ScriptRuntimeTest {
 	}
 
 	private ScriptRuntime runtime(ScriptClassLoader loader) {
-		return new ScriptRuntime("Test", platform, variables, reporter, loader, null);
+		return new ScriptRuntime("Test", platform, reporter, loader);
 	}
 
 	private static ScriptClassLoader compile(String name, String text) {

@@ -61,6 +61,9 @@ public final class ScriptSource {
 			"java.util.Comparator",
 			"java.util.function.Consumer");
 
+	/** What a script inherits, for the other classes. */
+	public static final String STATIC_IMPORT = "dev.scriptjava.Script";
+
 	private static final Pattern PACKAGE = Pattern.compile("package\\s");
 	private static final Pattern IMPORT = Pattern.compile("import\\s[^;]*?([\\w$*]+)\\s*;");
 	private static final Pattern TYPE = Pattern.compile("\\b(?:class|interface|enum|record)\\s+(\\w+)");
@@ -93,9 +96,11 @@ public final class ScriptSource {
 		for (int i = start; statement.region(i, text.length()).lookingAt(); i = skipComments(text, statement.end())) {
 			taken.add(statement.group(1));
 		}
-		return Stream.concat(
+		return Stream.of(
 				WILDCARD_IMPORTS.stream().map(name -> name + ".*"),
+				Stream.of("static " + STATIC_IMPORT + ".*"),
 				SINGLE_IMPORTS.stream().filter(name -> !taken.contains(name.substring(name.lastIndexOf('.') + 1))))
+				.flatMap(names -> names)
 				.map(name -> "import " + name + "; ")
 				.collect(Collectors.joining());
 	}

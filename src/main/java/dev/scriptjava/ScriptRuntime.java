@@ -22,7 +22,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.Plugin;
 
 /** Runs one version of a script, and takes away everything it registered when that version has to go. */
 final class ScriptRuntime {
@@ -31,10 +30,8 @@ final class ScriptRuntime {
 
 	private final String name;
 	private final Platform platform;
-	private final Variables variables;
 	private final ErrorReporter reporter;
 	private final ScriptClassLoader loader;
-	private final Plugin plugin;
 
 	private final Listener listener = new Listener() {};
 	private final List<Command> commands = new ArrayList<>();
@@ -45,14 +42,11 @@ final class ScriptRuntime {
 	private volatile Script script;
 	private volatile boolean closed;
 
-	ScriptRuntime(String name, Platform platform, Variables variables, ErrorReporter reporter, ScriptClassLoader loader,
-			Plugin plugin) {
+	ScriptRuntime(String name, Platform platform, ErrorReporter reporter, ScriptClassLoader loader) {
 		this.name = name;
 		this.platform = platform;
-		this.variables = variables;
 		this.reporter = reporter;
 		this.loader = loader;
-		this.plugin = plugin;
 	}
 
 	static ScriptRuntime forNewScript() {
@@ -204,14 +198,6 @@ final class ScriptRuntime {
 
 	String name() {
 		return name;
-	}
-
-	Variables variables() {
-		return variables;
-	}
-
-	Plugin plugin() {
-		return plugin;
 	}
 
 	private final class RunningTask implements Task {

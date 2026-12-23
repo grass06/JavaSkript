@@ -22,7 +22,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ScriptJava extends JavaPlugin implements Listener {
 	private static final long AUTOSAVE_TICKS = 5 * 60 * 20;
 
-	private final Variables variables = new Variables();
 	private Path variablesFile;
 	private ScriptCompiler compiler;
 	private ScriptManager scripts;
@@ -40,7 +39,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 		variablesFile = getDataPath().resolve("variables.yml");
 		try {
 			if (Files.notExists(scriptsFolder)) writeExample(scriptsFolder);
-			variables.load(variablesFile, getLogger()::warning);
+			Script.vars.load(variablesFile, getLogger()::warning);
 		} catch (IOException e) {
 			getLogger().log(Level.SEVERE, "script.java can't use its folder, so it turns itself off", e);
 			getServer().getPluginManager().disablePlugin(this);
@@ -49,8 +48,8 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 
 		Platform platform = new BukkitPlatform(this);
 		compiler = new ScriptCompiler(findClasspath());
-		scripts = new ScriptManager(scriptsFolder, compiler, variables, platform,
-				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader(), this);
+		scripts = new ScriptManager(scriptsFolder, compiler, platform,
+				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader());
 		getCommand("script").setExecutor(new AdminCommand(scripts, this::saveVariables));
 		getServer().getPluginManager().registerEvents(this, this);
 		// For when the server is running already and that event is over.
@@ -85,7 +84,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 	}
 
 	private void autosave() {
-		if (variables.isDirty()) save();
+		if (Script.vars.isDirty()) save();
 	}
 
 	private void saveVariables(CommandSender who) {
@@ -95,7 +94,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 
 	private boolean save() {
 		try {
-			variables.save(variablesFile);
+			Script.vars.save(variablesFile);
 			return true;
 		} catch (IOException | RuntimeException e) {
 			getLogger().log(Level.SEVERE, "Can't save the variables", e);
@@ -107,7 +106,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 	public void onDisable() {
 		if (scripts == null) return;
 		scripts.unloadAll();
-		if (variables.isDirty()) save();
+		if (Script.vars.isDirty()) save();
 		compiler.close();
 	}
 }

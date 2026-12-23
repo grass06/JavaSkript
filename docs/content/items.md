@@ -25,16 +25,13 @@ playerCommand("trade", (player, args) -> {
 
 <!-- search: lore display name enchant unbreakable custom sword attribute speed glow meta -->
 
-`editMeta` changes what's special about an item. Names and lore are italic by themselves, and `<!italic>` turns that off.
+`item` makes an item with a name. What comes after the name are the lines below it, and you can leave them out. `editMeta` changes everything else that's special about an item.
 
 ```java
 playerCommand("excalibur", (player, args) -> {
-	ItemStack sword = ItemStack.of(Material.DIAMOND_SWORD);
+	ItemStack sword = item(Material.DIAMOND_SWORD, "<gold>Excalibur",
+			"<gray>Pulled out of a stone", "<gray>by a king");
 	sword.editMeta(meta -> {
-		meta.displayName(text("<!italic><gold>Excalibur"));
-		meta.lore(List.of(
-				text("<!italic><gray>Pulled out of a stone"),
-				text("<!italic><gray>by a king")));
 		meta.addEnchant(Enchantment.SHARPNESS, 10, true); // true: above normal is fine
 		meta.setUnbreakable(true);
 	});
@@ -67,9 +64,8 @@ public class Wand extends Script {
 	@Override
 	public void load() {
 		playerCommand("wand", (player, args) -> {
-			ItemStack wand = ItemStack.of(Material.STICK);
+			ItemStack wand = item(Material.STICK, "<light_purple>Magic wand");
 			wand.editMeta(meta -> {
-				meta.displayName(text("<!italic><light_purple>Magic wand"));
 				meta.setEnchantmentGlintOverride(true);
 				meta.getPersistentDataContainer().set(mark, PersistentDataType.BOOLEAN, true);
 			});

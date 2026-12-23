@@ -30,7 +30,6 @@ import javax.lang.model.SourceVersion;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.plugin.Plugin;
 
 /**
  * Knows which scripts there are and which ones run, and swaps them while the server is on. Use it from the main thread.
@@ -50,11 +49,9 @@ final class ScriptManager {
 
 	private final Path scriptsFolder;
 	private final ScriptCompiler compiler;
-	private final Variables variables;
 	private final Platform platform;
 	private final ErrorReporter reporter;
 	private final ClassLoader parent;
-	private final Plugin plugin;
 
 	private final Map<String, Running> running = new LinkedHashMap<>();
 	/** What went wrong the last time a script was loaded, by name. */
@@ -62,15 +59,12 @@ final class ScriptManager {
 	private boolean busy;
 
 	/** @param parent where scripts find the classes of the server and of plugins */
-	ScriptManager(Path scriptsFolder, ScriptCompiler compiler, Variables variables, Platform platform,
-			ErrorReporter reporter, ClassLoader parent, Plugin plugin) {
+	ScriptManager(Path scriptsFolder, ScriptCompiler compiler, Platform platform, ErrorReporter reporter, ClassLoader parent) {
 		this.scriptsFolder = scriptsFolder;
 		this.compiler = compiler;
-		this.variables = variables;
 		this.platform = platform;
 		this.reporter = reporter;
 		this.parent = parent;
-		this.plugin = plugin;
 	}
 
 	/** Every script file, also the disabled ones. */
@@ -339,7 +333,7 @@ final class ScriptManager {
 		String fileName = name + ScriptFile.EXTENSION;
 		reporter.forget(fileName);
 		ScriptClassLoader loader = new ScriptClassLoader(version.classes(), parent);
-		ScriptRuntime runtime = new ScriptRuntime(name, platform, variables, reporter, loader, plugin);
+		ScriptRuntime runtime = new ScriptRuntime(name, platform, reporter, loader);
 		try {
 			runtime.start(loader.loadClass(version.mainClass()).asSubclass(Script.class));
 			running.put(name, new Running(version, runtime));

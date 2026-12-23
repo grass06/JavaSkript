@@ -1,6 +1,7 @@
 package dev.scriptjava;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.scriptjava.internal.ScriptSource;
 import java.io.IOException;
@@ -38,6 +39,7 @@ class DocsTest {
 	@Test
 	void everyImportIsListed() throws IOException {
 		String docs = Examples.docsText();
+		assertTrue(docs.contains("`import static " + ScriptSource.STATIC_IMPORT + ".*`"));
 		assertEquals(List.of(), Stream.concat(ScriptSource.WILDCARD_IMPORTS.stream(), ScriptSource.SINGLE_IMPORTS.stream())
 				.filter(name -> !docs.contains("`" + name + "`")).toList());
 	}

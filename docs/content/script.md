@@ -129,6 +129,8 @@ The classes from these packages are there without an `import` line:
 
 And these single classes: `org.bukkit.block.data.BlockData`, `org.bukkit.event.player.PlayerRecipeBookClickEvent`, `org.bukkit.inventory.meta.Damageable`, `org.bukkit.util.Vector`, `net.kyori.adventure.bossbar.BossBar`, `java.util.Comparator` and `java.util.function.Consumer`.
 
+What a script has by itself, like `send` and `vars`, also works in the other classes of the file, because of `import static dev.scriptjava.Script.*`.
+
 Import everything else like in any Java file. When your script has or imports a class with one of the names above, yours counts. With a `package` line at the top, script.java imports nothing by itself.
 
 ```java

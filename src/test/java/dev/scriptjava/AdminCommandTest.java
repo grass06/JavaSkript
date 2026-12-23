@@ -36,8 +36,8 @@ class AdminCommandTest {
 		Files.writeString(folder.resolve("my games/Parkour.java"), "class Parkour extends Script { public void load() {} }");
 		Files.createDirectories(folder.resolve("-old"));
 		Files.writeString(folder.resolve("-old/Shop.java"), "");
-		manager = new ScriptManager(folder, COMPILER, new Variables(), platform, new ErrorReporter(platform, () -> 0),
-				getClass().getClassLoader(), null);
+		manager = new ScriptManager(folder, COMPILER, platform, new ErrorReporter(platform, () -> 0),
+				getClass().getClassLoader());
 		command = new AdminCommand(manager, saves::add);
 	}
 

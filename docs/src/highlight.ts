@@ -17,7 +17,7 @@ const KEYWORDS = words(`abstract boolean break byte case catch char class contin
 	record return short static super switch this throw true try void while`);
 /** What every script has. */
 const OWN = words(`on command playerCommand later every async sync ticks seconds minutes broadcast send text escape world
-	player players console log name plugin vars`);
+	player players console item log name plugin vars`);
 
 function words(text: string): Set<string> {
 	return new Set(text.split(/\s+/));

@@ -40,7 +40,7 @@ class ScriptManagerTest {
 	}
 
 	private ScriptManager manager(Path folder, ClassLoader parent) {
-		return new ScriptManager(folder, COMPILER, new Variables(), platform, new ErrorReporter(platform, () -> 0), parent, null);
+		return new ScriptManager(folder, COMPILER, platform, new ErrorReporter(platform, () -> 0), parent);
 	}
 
 	@AfterAll
