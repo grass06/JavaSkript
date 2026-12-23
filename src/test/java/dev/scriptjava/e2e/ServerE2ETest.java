@@ -187,7 +187,7 @@ class ServerE2ETest {
 	@Test
 	@Order(6)
 	void menusWork() throws IOException {
-		load("Robot", Files.readString(Path.of("src/test/resources/Robot.java")));
+		loadRobot();
 		load("Menus", """
 				public class Menus extends Script {
 					@Override
@@ -475,29 +475,45 @@ class ServerE2ETest {
 		assertTrue(Pattern.compile("Reloaded " + (examples.size() + 1) + " scripts in \\d+ ms\\.$").matcher(result).find(), result);
 	}
 
-	/** The ones that aren't only for players. If one of them fails, the last test finds it in the log. */
+	/** Steve tries the ones for players, and the console the others. If one of them fails, the last test finds it in the log. */
 	@Test
 	@Order(21)
 	void commandsOfExamplesRun() throws IOException {
-		String examples = String.join("\n", Examples.all().values());
-		List<String> commands = Pattern.compile("(?<![.\\w])command\\(\"(\\w+(?: [^\"]+)?)\"").matcher(examples).results()
-				.map(found -> found.group(1)).distinct().toList();
-		assertTrue(commands.size() > 20, commands.toString());
-		for (String command : commands) {
-			String said = String.join("\n", server.run(withArguments(command)));
-			assertFalse(said.contains("Unknown or incomplete command"), command);
-			// Nobody is online, so those with a player can't work.
-			assertEquals(command.contains("<player>"), said.contains("Use /"), said);
+		loadRobot();
+		server.run("robot Steve join");
+		server.run("robot Alex join");
+		server.run("op Steve");
+		List<String> problems = new ArrayList<>();
+		for (String command : commandsInExamples("playerCommand")) {
+			// This one needs a website.
+			if (command.equals("wisdom")) continue;
+			server.run("robot Steve use " + withArguments(command));
+			for (String heard : loggedBy("Robot", server.run("robot Steve heard"))) if (WRONG.matcher(heard).find()) problems.add(command + ": " + heard);
 		}
+		for (String command : commandsInExamples("command")) {
+			String said = String.join("\n", server.run(withArguments(command)));
+			if (WRONG.matcher(said).find()) problems.add(command + ": " + said);
+		}
+		assertEquals(List.of(), problems);
 		// It takes 5 seconds, and in that time the timers of the other examples run too.
 		server.send("start");
 		server.waitFor("Go!");
 	}
 
+	private static final Pattern WRONG = Pattern.compile("Unknown or incomplete command|Use /\\w+ [<\\[]|Something went wrong|don't have permission");
+
+	private static List<String> commandsInExamples(String kind) throws IOException {
+		String examples = String.join("\n", Examples.all().values());
+		List<String> commands = Pattern.compile("(?<![.\\w])" + kind + "\\(\"(\\w+(?: [^\"]+)?)\"").matcher(examples).results()
+				.map(found -> found.group(1)).distinct().toList();
+		assertTrue(commands.size() > 20, commands.toString());
+		return commands;
+	}
+
 	/** Turns "/timer <seconds:1..60> <what...>" into something that works. */
 	private static String withArguments(String command) {
 		return Pattern.compile("[<\\[](?:[^<>\\[\\]]*:)?([^<>\\[\\]]*)[>\\]]").matcher(command).replaceAll(argument -> switch (argument.group(1)) {
-			case "player" -> "Nobody";
+			case "player" -> "Alex";
 			case "amount", "number" -> "2";
 			case "decimal" -> "2.5";
 			case "item" -> "minecraft:bread";
@@ -567,6 +583,10 @@ class ServerE2ETest {
 			else entries.add(entries.removeLast() + "\n" + line);
 		}
 		return entries;
+	}
+
+	private static void loadRobot() throws IOException {
+		load("Robot", Files.readString(Path.of("src/test/resources/Robot.java")));
 	}
 
 	private static void script(String name, String text) throws IOException {

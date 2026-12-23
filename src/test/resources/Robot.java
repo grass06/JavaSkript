@@ -12,6 +12,7 @@ import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
 import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -24,7 +25,7 @@ public class Robot extends Script {
 
 	@Override
 	public void load() {
-		command("robot <name> <join|leave|use|click|sees> [what...]", (sender, args) -> {
+		command("robot <name> <join|leave|use|click|sees|heard> [what...]", (sender, args) -> {
 			Game game = games.computeIfAbsent(args[0], Game::new);
 			switch (args[1]) {
 				case "join" -> game.join();
@@ -32,6 +33,7 @@ public class Robot extends Script {
 				case "use" -> player(args[0]).performCommand(args[2]);
 				case "click" -> game.click(args[2].split(" "));
 				case "sees" -> log(args[0] + " sees " + game.look());
+				case "heard" -> game.listen().forEach(message -> log(args[0] + " heard " + message));
 			}
 		});
 	}
@@ -50,6 +52,7 @@ class Game {
 	private final Map<String, Map<String, Map.Entry<Integer, String>>> lines = new HashMap<>();
 	/** How often something on the sidebar changed since the last time. */
 	private int changes;
+	private final List<String> chat = new ArrayList<>();
 
 	Game(String name) {
 		profile = new GameProfile(UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes()), name);
@@ -79,8 +82,7 @@ class Game {
 	/** "Shop" or "nothing", then "Title: line, line" when there's a sidebar, and how much of that was sent just now. */
 	String look() {
 		changes = 0;
-		channel.flushOutbound();
-		for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) receive(packet);
+		receiveAll();
 		String text = screen;
 		if (titles.containsKey(sidebar)) {
 			text += " | " + titles.get(sidebar) + ": " + lines.get(sidebar).values().stream()
@@ -89,8 +91,22 @@ class Game {
 		return text + " | " + changes;
 	}
 
+	/** The messages since the last time. */
+	List<String> listen() {
+		receiveAll();
+		List<String> heard = List.copyOf(chat);
+		chat.clear();
+		return heard;
+	}
+
+	private void receiveAll() {
+		channel.flushOutbound();
+		for (Object packet = channel.readOutbound(); packet != null; packet = channel.readOutbound()) receive(packet);
+	}
+
 	private void receive(Object packet) {
 		switch (packet) {
+			case ClientboundSystemChatPacket message -> chat.add(plain(message.content()));
 			case ClientboundOpenScreenPacket open -> screen = plain(open.getTitle());
 			case ClientboundContainerClosePacket _ -> screen = "nothing";
 			case ClientboundSetObjectivePacket objective -> {
