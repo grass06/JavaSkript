@@ -4,8 +4,10 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
@@ -15,6 +17,9 @@ import org.bukkit.entity.Player;
 /** Someone who types commands and keeps what they're told. */
 final class FakeSender implements InvocationHandler {
 	final List<Component> received = new ArrayList<>();
+	/** Players this one can't see. */
+	final Set<Player> hidden = new HashSet<>();
+	private final UUID id = UUID.randomUUID();
 	private final String name;
 	private final Set<String> permissions;
 	private CommandSender sender;
@@ -58,6 +63,12 @@ final class FakeSender implements InvocationHandler {
 		switch (method.getName()) {
 			case "getName", "toString" -> {
 				return name;
+			}
+			case "getUniqueId" -> {
+				return id;
+			}
+			case "canSee" -> {
+				return !hidden.contains(args[0]);
 			}
 			case "hashCode" -> {
 				return System.identityHashCode(proxy);

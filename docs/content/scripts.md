@@ -14,7 +14,7 @@ public class Homes extends Script {
 
 	@Override
 	public void load() {
-		playerCommand("sethome", (player, args) -> {
+		playerCommand("sethome [name]", (player, args) -> {
 			String home = homeName(args);
 			List<String> homes = vars.keys(homesOf(player));
 			if (homes.size() >= MAX && !homes.contains(home)) {
@@ -25,13 +25,13 @@ public class Homes extends Script {
 			send(player, "<green>Saved as " + home + ".");
 		});
 
-		playerCommand("home", (player, args) -> {
+		playerCommand("home [name]", (player, args) -> {
 			Location home = vars.getLocation(homesOf(player) + "." + homeName(args));
 			if (home == null) send(player, "<red>You have no home with that name.");
 			else player.teleportAsync(home);
 		}).tabComplete(this::suggestHomes);
 
-		playerCommand("delhome", (player, args) -> {
+		playerCommand("delhome [name]", (player, args) -> {
 			vars.delete(homesOf(player) + "." + homeName(args));
 			send(player, "<green>You don't have a home called " + homeName(args) + " anymore.");
 		}).tabComplete(this::suggestHomes);
@@ -52,8 +52,7 @@ public class Homes extends Script {
 	}
 
 	private List<String> suggestHomes(CommandSender sender, String[] args) {
-		if (args.length != 1 || !(sender instanceof Player player)) return List.of();
-		return vars.keys(homesOf(player));
+		return sender instanceof Player player ? vars.keys(homesOf(player)) : List.of();
 	}
 }
 ```
@@ -68,25 +67,25 @@ public class Homes extends Script {
 public class Warps extends Script {
 	@Override
 	public void load() {
-		playerCommand("setwarp", (player, args) -> {
-			if (args.length != 1 || !args[0].matches("\\w+")) {
-				send(player, "<red>Use /setwarp <name>, with only letters and numbers.");
+		playerCommand("setwarp <name>", (player, args) -> {
+			if (!args[0].matches("\\w+")) {
+				send(player, "<red>A name can only have letters and numbers in it.");
 				return;
 			}
 			vars.set("warps." + args[0].toLowerCase(), player.getLocation());
 			send(player, "<green>Everyone can use /warp " + args[0].toLowerCase() + " now.");
 		}).permission("warps.set");
 
-		command("delwarp", (sender, args) -> {
-			if (args.length != 1 || !isWarp(args[0])) {
+		command("delwarp <warp>", (sender, args) -> {
+			if (!isWarp(args[0])) {
 				send(sender, "<red>There's no warp with that name.");
 				return;
 			}
 			vars.delete("warps." + args[0].toLowerCase());
 			send(sender, "<green>Deleted.");
-		}).permission("warps.set").tabComplete(this::suggestWarps);
+		}).permission("warps.set").tabComplete((sender, args) -> vars.keys("warps"));
 
-		playerCommand("warp", (player, args) -> {
+		playerCommand("warp [name]", (player, args) -> {
 			if (args.length == 1 && isWarp(args[0])) {
 				player.teleportAsync(vars.getLocation("warps." + args[0].toLowerCase()));
 				return;
@@ -95,15 +94,11 @@ public class Warps extends Script {
 			for (String name : vars.keys("warps")) {
 				send(player, "<gray>- <yellow><click:run_command:'/warp " + name + "'>" + name);
 			}
-		}).aliases("warps").tabComplete(this::suggestWarps);
+		}).aliases("warps").tabComplete((sender, args) -> vars.keys("warps"));
 	}
 
 	private boolean isWarp(String name) {
 		return vars.keys("warps").contains(name.toLowerCase());
-	}
-
-	private List<String> suggestWarps(CommandSender sender, String[] args) {
-		return args.length == 1 ? vars.keys("warps") : List.of();
 	}
 }
 ```
@@ -171,10 +166,10 @@ public class Tpa extends Script {
 
 	@Override
 	public void load() {
-		playerCommand("tpa", (player, args) -> {
-			Player to = args.length == 1 ? player(args[0]) : null;
-			if (to == null || to == player) {
-				send(player, "<red>Use /tpa <player>, with someone who's online.");
+		playerCommand("tpa <player>", (player, args) -> {
+			Player to = player(args[0]);
+			if (to == player) {
+				send(player, "<red>You're already there.");
 				return;
 			}
 			Instant until = Instant.now().plusSeconds(60);
@@ -279,28 +274,22 @@ public class Money extends Script {
 			send(player, "<gray>You have <gold>$" + vars.getLong(moneyOf(player)));
 		}).aliases("bal", "money");
 
-		playerCommand("pay", (player, args) -> {
-			Player to = args.length == 2 ? player(args[0]) : null;
-			long amount = args.length == 2 ? amount(args[1]) : 0;
-			if (to == null || to == player || amount == 0) {
-				send(player, "<red>Use /pay <player> <amount>.");
-			} else if (vars.getLong(moneyOf(player)) < amount) {
+		playerCommand("pay <player> <amount>", (player, args) -> {
+			Player to = player(args[0]);
+			int amount = Integer.parseInt(args[1]);
+			if (vars.getLong(moneyOf(player)) < amount) {
 				send(player, "<red>You don't have that much.");
-			} else {
-				vars.add(moneyOf(player), -amount);
-				vars.add(moneyOf(to), amount);
-				send(player, "<green>You gave " + to.getName() + " $" + amount + ".");
-				send(to, "<green>" + player.getName() + " gave you $" + amount + ".");
-			}
-		});
-
-		command("givemoney", (sender, args) -> {
-			Player to = args.length == 2 ? player(args[0]) : null;
-			if (to == null) {
-				send(sender, "<red>Use /givemoney <player> <amount>.");
 				return;
 			}
-			long now = vars.add(moneyOf(to), amount(args[1]));
+			vars.add(moneyOf(player), -amount);
+			vars.add(moneyOf(to), amount);
+			send(player, "<green>You gave " + to.getName() + " $" + amount + ".");
+			send(to, "<green>" + player.getName() + " gave you $" + amount + ".");
+		});
+
+		command("givemoney <player> <amount>", (sender, args) -> {
+			Player to = player(args[0]);
+			long now = vars.add(moneyOf(to), Integer.parseInt(args[1]));
 			send(sender, "<green>" + to.getName() + " has $" + now + " now.");
 		}).permission("money.give");
 
@@ -317,11 +306,6 @@ public class Money extends Script {
 
 	private String moneyOf(Player player) {
 		return "money." + player.getUniqueId();
-	}
-
-	/** The number in this text, or 0 when it isn't one. */
-	private long amount(String text) {
-		return text.matches("\\d{1,12}") ? Long.parseLong(text) : 0;
 	}
 }
 ```
@@ -389,30 +373,24 @@ public class Shop extends Script {
 
 <!-- search: kit daily reward cooldown day starter items -->
 
-`/kit` gives some items, once a day. The time is saved, so a restart doesn't change that.
+`/kit` gives some items, once a day. With `/resetkit` an admin can let someone have them again.
 
 ```java
 public class Kit extends Script {
-	private static final Duration COOLDOWN = Duration.ofDays(1);
-
 	@Override
 	public void load() {
 		playerCommand("kit", (player, args) -> {
-			String last = "kit." + player.getUniqueId();
-			Instant next = Instant.ofEpochMilli(vars.getLong(last)).plus(COOLDOWN);
-			Duration left = Duration.between(Instant.now(), next);
-			if (left.isPositive()) {
-				String time = left.toHours() + "h " + left.toMinutesPart() + "m";
-				send(player, "<red>Come back in " + time + ".");
-				return;
-			}
-			vars.set(last, System.currentTimeMillis());
 			player.give(
 					ItemStack.of(Material.IRON_SWORD),
 					ItemStack.of(Material.BREAD, 16),
 					ItemStack.of(Material.TORCH, 32));
 			send(player, "<green>Have fun!");
-		});
+		}).cooldown(hours(24));
+
+		command("resetkit <player>", (sender, args) -> {
+			resetCooldown("kit", player(args[0]));
+			send(sender, "<green>" + args[0] + " can use /kit again.");
+		}).permission("kit.reset");
 	}
 }
 ```
@@ -427,21 +405,15 @@ public class Kit extends Script {
 public class Msg extends Script {
 	@Override
 	public void load() {
-		playerCommand("msg", (player, args) -> {
-			Player to = args.length > 1 ? player(args[0]) : null;
-			if (to == null) {
-				send(player, "<red>Use /msg <player> <message>, with someone who's online.");
-				return;
-			}
-			message(player, to, String.join(" ", List.of(args).subList(1, args.length)));
+		playerCommand("msg <player> <message...>", (player, args) -> {
+			message(player, player(args[0]), args[1]);
 		}).aliases("tell", "w");
 
-		playerCommand("r", (player, args) -> {
+		playerCommand("r <message...>", (player, args) -> {
 			UUID last = vars.get("-reply." + player.getUniqueId(), UUID.class);
 			Player to = last == null ? null : Bukkit.getPlayer(last);
 			if (to == null) send(player, "<red>There's nobody to answer.");
-			else if (args.length == 0) send(player, "<red>Use /r <message>.");
-			else message(player, to, String.join(" ", args));
+			else message(player, to, args[0]);
 		}).aliases("reply");
 	}
 
@@ -586,12 +558,8 @@ public class EventTimer extends Script {
 
 	@Override
 	public void load() {
-		command("timer", (sender, args) -> {
-			if (args.length < 2 || !args[0].matches("\\d{1,5}")) {
-				send(sender, "<red>Use /timer <seconds> <what happens then>.");
-				return;
-			}
-			start(Integer.parseInt(args[0]), String.join(" ", List.of(args).subList(1, args.length)));
+		command("timer <seconds:1..86400> <what happens then...>", (sender, args) -> {
+			start(Integer.parseInt(args[0]), args[1]);
 		}).permission("timer.start");
 
 		on(PlayerJoinEvent.class, event -> {

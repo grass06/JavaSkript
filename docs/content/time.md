@@ -18,7 +18,7 @@ playerCommand("wait", (player, args) -> {
 });
 ```
 
-Times are in ticks, and there are 20 in a second. These make them for you: `ticks(5)`, `seconds(1.5)` and `minutes(10)`.
+Times are in ticks, and there are 20 in a second. These make them for you: `ticks(5)`, `seconds(1.5)`, `minutes(10)` and `hours(24)`.
 
 ## every
 
@@ -91,35 +91,6 @@ public class Countdown extends Script {
 		}
 		broadcast("<yellow>" + left + "...");
 		later(seconds(1), () -> countdown(left - 1));
-	}
-}
-```
-
-## cooldown
-
-<!-- search: wait again spam limit feed last used -->
-
-Keep when someone last used it, and check how long ago that was. For a cooldown that has to stay after a restart, see [`scripts/Kit.java`](scripts.md#kitjava).
-
-```java
-public class Feed extends Script {
-	private static final int COOLDOWN = 30;
-
-	private final Map<UUID, Instant> lastUse = new HashMap<>();
-
-	@Override
-	public void load() {
-		playerCommand("feed", (player, args) -> {
-			Instant last = lastUse.getOrDefault(player.getUniqueId(), Instant.EPOCH);
-			long left = COOLDOWN - Duration.between(last, Instant.now()).toSeconds();
-			if (left > 0) {
-				send(player, "<red>Wait " + left + " more seconds.");
-				return;
-			}
-			lastUse.put(player.getUniqueId(), Instant.now());
-			player.setFoodLevel(20);
-			send(player, "<green>That was good.");
-		});
 	}
 }
 ```

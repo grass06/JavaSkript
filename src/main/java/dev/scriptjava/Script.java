@@ -8,6 +8,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -44,12 +45,15 @@ public abstract class Script {
 		runtime.listen(event, priority, code);
 	}
 
-	/** Makes a command that players and the console can use. */
+	/**
+	 * Makes a command that players and the console can use. The name can say what has to follow after it, and then the
+	 * code only runs when that's right: {@code command("give <player> <item> [amount]", (sender, args) -> ...)}.
+	 */
 	public ScriptCommand command(String name, CommandCallback code) {
 		return runtime.command(name, code);
 	}
 
-	/** Makes a command that only players can use. */
+	/** Makes a command that only players can use: {@code playerCommand("pay <player> <amount>", (player, args) -> ...)}. */
 	public ScriptCommand playerCommand(String name, PlayerCommandCallback code) {
 		return runtime.playerCommand(name, code);
 	}
@@ -106,6 +110,11 @@ public abstract class Script {
 		return seconds(amount * 60);
 	}
 
+	/** That many hours, in ticks. */
+	public static long hours(double amount) {
+		return minutes(amount * 60);
+	}
+
 	/** Sends a message with MiniMessage colours to everyone: {@code broadcast("<gold>Hello")}. */
 	public static void broadcast(String text) {
 		Bukkit.broadcast(text(text));
@@ -124,6 +133,11 @@ public abstract class Script {
 	/** Makes {@code <red>} and the like show as typed. Use it around what players wrote before you send it. */
 	public static String escape(String text) {
 		return MiniMessage.miniMessage().escapeTags(text);
+	}
+
+	/** Lets a player use a command with a cooldown again right away. */
+	public static void resetCooldown(String command, OfflinePlayer player) {
+		Cooldown.reset(ScriptCommand.cleanName(command), player.getUniqueId());
 	}
 
 	/** The world with this name, or null. */

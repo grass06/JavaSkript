@@ -295,7 +295,7 @@ final class ScriptManager {
 	private void installAll(String verb, List<Build> builds, long start, CommandSender who) {
 		List<String> failed = builds.stream().filter(build -> install(build, who) != null).map(Build::name).toList();
 		int loaded = builds.size() - failed.size();
-		tell(who, failed.isEmpty(), verb + " " + count(loaded, "script") + " in " + millisSince(start) + "."
+		tell(who, failed.isEmpty(), verb + " " + Plural.of(loaded, "script") + " in " + millisSince(start) + "."
 				+ (failed.isEmpty() ? "" : " " + failed.size() + " failed: " + String.join(", ", failed) + "."));
 	}
 
@@ -311,7 +311,7 @@ final class ScriptManager {
 			String fileName = name + ScriptFile.EXTENSION;
 			reporter.compileErrors(fileName, build.errors(), who);
 			problems.put(name, ErrorReporter.formatCompileError(fileName, build.errors().getFirst()).getFirst());
-			String errors = " (" + count(build.errors().size(), "error") + ")";
+			String errors = " (" + Plural.of(build.errors().size(), "error") + ")";
 			return old == null ? name + " didn't load" + errors + "."
 					: name + " didn't reload" + errors + "; the old version is still running.";
 		}
@@ -353,10 +353,6 @@ final class ScriptManager {
 	private void tell(CommandSender who, boolean good, String text) {
 		if (who == null) platform.log(good ? Level.INFO : Level.WARNING, text, null);
 		else who.sendMessage(Component.text(text, good ? NamedTextColor.GREEN : NamedTextColor.RED));
-	}
-
-	private static String count(int amount, String what) {
-		return amount + " " + what + (amount == 1 ? "" : "s");
 	}
 
 	private static String millisSince(long start) {

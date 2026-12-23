@@ -144,7 +144,13 @@ command("double", (sender, args) -> {
 Error in Hello.java line 5 (/double): ArrayIndexOutOfBoundsException: Index 0 out of bounds for length 0
 ```
 
-Check `args.length` first, like in [`commands/arguments`](commands.md#arguments).
+Say what has to follow, like in [`commands/arguments`](commands.md#arguments). Then the code only runs when it's there.
+
+```java
+command("double <number>", (sender, args) -> {
+	send(sender, "That's " + Integer.parseInt(args[0]) * 2);
+});
+```
 
 Errors in a running script are in the console, and in the chat of everyone with the permission `script.admin`. Others only see that something went wrong with the command.
 

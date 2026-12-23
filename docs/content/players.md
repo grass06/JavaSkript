@@ -108,16 +108,8 @@ command("staffonly", (sender, args) -> {
 }).permission("my.staffonly");
 
 // "/tempban Steve 7" bans Steve for a week
-command("tempban", (sender, args) -> {
-	if (args.length < 2 || !args[1].matches("\\d{1,3}")) {
-		send(sender, "<red>Use /tempban <player> <days>.");
-		return;
-	}
+command("tempban <player> <days:1..365>", (sender, args) -> {
 	Player player = player(args[0]);
-	if (player == null) {
-		send(sender, "<red>" + escape(args[0]) + " isn't online.");
-		return;
-	}
 	Duration time = Duration.ofDays(Integer.parseInt(args[1]));
 	// The reason, how long, who did it, and if they have to leave right away
 	player.ban("No griefing", time, sender.getName(), true);

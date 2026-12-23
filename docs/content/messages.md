@@ -15,8 +15,8 @@ playerCommand("rules", (player, args) -> {
 	send(player, "<gray>2. Don't cheat");
 });
 
-command("news", (sender, args) -> {
-	broadcast("<gold>[News] <white>" + escape(String.join(" ", args)));
+command("news <message...>", (sender, args) -> {
+	broadcast("<gold>[News] <white>" + escape(args[0]));
 }).permission("my.news");
 ```
 
@@ -113,9 +113,8 @@ playerCommand("links", (player, args) -> {
 Put `escape` around text that a player wrote. Without it they could use tags too, and send clickable links in your messages.
 
 ```java
-playerCommand("shout", (player, args) -> {
-	String message = String.join(" ", args);
-	broadcast("<red>" + player.getName() + " shouts: <white>" + escape(message));
+playerCommand("shout <message...>", (player, args) -> {
+	broadcast("<red>" + player.getName() + " shouts: <white>" + escape(args[0]));
 });
 ```
 

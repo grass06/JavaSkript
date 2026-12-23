@@ -9,7 +9,7 @@ Keep numbers, text, places and items, also after a restart.
 `vars` has the variables. They're still there after a reload or a restart, and all scripts share them. Put `player.getUniqueId()` in the name for one that's different for each player. It stays the same when they change their name.
 
 ```java
-playerCommand("nick", (player, args) -> {
+playerCommand("nick [name]", (player, args) -> {
 	String nick = "nick." + player.getUniqueId();
 	if (args.length == 0) {
 		send(player, "<gray>Your nickname: " + escape(vars.getString(nick, "not set")));
@@ -71,20 +71,22 @@ command("settings", (sender, args) -> {
 A dot makes a level, like `::` in Skript. `keys` gives the names on the next level, and `delete` takes everything below along.
 
 ```java
+playerCommand("note <name> <text...>", (player, args) -> {
+	// A typed dot would make a level too, so only keep letters and numbers
+	String name = args[0].replaceAll("\\W", "_");
+	vars.set("notes." + player.getUniqueId() + "." + name, args[1]);
+});
+
 playerCommand("notes", (player, args) -> {
 	String notes = "notes." + player.getUniqueId();
-	if (args.length == 0) {
-		for (String name : vars.keys(notes)) {
-			String note = vars.getString(notes + "." + name);
-			send(player, "<yellow>" + name + ": <white>" + escape(note));
-		}
-	} else if (args[0].equals("clear")) {
-		vars.delete(notes);
-	} else {
-		// A typed dot would make a level too, so only keep letters and numbers
-		String name = args[0].replaceAll("\\W", "_");
-		vars.set(notes + "." + name, String.join(" ", args));
+	for (String name : vars.keys(notes)) {
+		String note = vars.getString(notes + "." + name);
+		send(player, "<yellow>" + name + ": <white>" + escape(note));
 	}
+});
+
+playerCommand("clearnotes", (player, args) -> {
+	vars.delete("notes." + player.getUniqueId());
 });
 ```
 
@@ -137,10 +139,10 @@ command("resetgifts", (sender, args) -> {
 Reading a list gives you a copy. Set it again after you changed it. The same goes for locations and items.
 
 ```java
-command("todo", (sender, args) -> {
+command("todo [what...]", (sender, args) -> {
 	List<String> todo = vars.getList("todo");
 	if (args.length > 0) {
-		todo.add(String.join(" ", args));
+		todo.add(args[0]);
 		vars.set("todo", todo);
 	}
 	for (String line : todo) send(sender, "<gray>- " + escape(line));

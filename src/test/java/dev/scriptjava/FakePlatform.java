@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -49,6 +50,9 @@ final class FakePlatform implements Platform {
 	final List<FakeTask> tasks = new ArrayList<>();
 	final List<Log> logs = new ArrayList<>();
 	final List<String> adminMessages = new ArrayList<>();
+	final List<Player> online = new ArrayList<>();
+	final List<String> worlds = new ArrayList<>();
+	final List<String> items = new ArrayList<>();
 	int refreshes;
 	/** When set, async work waits for {@link #finishAsync}. */
 	boolean deferAsync;
@@ -145,6 +149,27 @@ final class FakePlatform implements Platform {
 	@Override
 	public void runSync(Runnable body) {
 		body.run();
+	}
+
+	/** Starts at a time that isn't 0, and goes on with the ticks. */
+	@Override
+	public long currentMillis() {
+		return 1_000_000 + now * 50;
+	}
+
+	@Override
+	public List<Player> players() {
+		return List.copyOf(online);
+	}
+
+	@Override
+	public List<String> worldNames() {
+		return List.copyOf(worlds);
+	}
+
+	@Override
+	public List<String> itemNames() {
+		return List.copyOf(items);
 	}
 
 	@Override

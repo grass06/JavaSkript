@@ -1,9 +1,11 @@
 package dev.scriptjava;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -31,6 +33,17 @@ interface Platform {
 
 	/** Runs something on the main thread as soon as possible. */
 	void runSync(Runnable body);
+
+	/** The time of day, for things that also count while the server is off. */
+	long currentMillis();
+
+	/** Everyone who's online. */
+	List<Player> players();
+
+	List<String> worldNames();
+
+	/** Every item, like "diamond_sword". */
+	List<String> itemNames();
 
 	/** @param error may be null */
 	void log(Level level, String message, Throwable error);

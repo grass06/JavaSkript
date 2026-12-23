@@ -20,48 +20,78 @@ playerCommand("heal", (player, args) -> {
 
 ## arguments
 
-<!-- search: args number integer parse text word input dice -->
+<!-- search: args number integer parse text word input dice type player amount item world range choice optional check wrong pattern -->
 
-`args` has the words after the command. `args[0]` is the first one, and `args.length` is how many there are. Always check that there are enough of them.
+Write behind the name what has to follow. Your code only runs when that's right, and `args` has what was typed. `args[0]` is the first one.
 
 ```java
+playerCommand("reward <player> <item> [amount:1..64]", (player, args) -> {
+	Material item = Material.valueOf(args[1]);
+	int amount = args.length > 2 ? Integer.parseInt(args[2]) : 1;
+	player(args[0]).give(ItemStack.of(item, amount));
+	send(player, "<green>You gave " + args[0] + " a reward.");
+}).permission("my.reward");
+
 // "/dice" rolls 1 to 6, "/dice 20" rolls 1 to 20
-command("dice", (sender, args) -> {
-	int sides = 6;
-	if (args.length > 0) {
-		if (!args[0].matches("\\d{1,4}") || args[0].matches("0+")) {
-			send(sender, "<red>" + escape(args[0]) + " isn't a number of sides.");
-			return;
-		}
-		sides = Integer.parseInt(args[0]);
-	}
+command("dice [sides:2..1000]", (sender, args) -> {
+	int sides = args.length > 0 ? Integer.parseInt(args[0]) : 6;
 	int rolled = ThreadLocalRandom.current().nextInt(1, sides + 1);
 	send(sender, "<yellow>You rolled " + rolled + ".");
 });
 
-// All words together
-command("echo", (sender, args) -> send(sender, escape(String.join(" ", args))));
+// Everything behind the command is one text
+command("echo <message...>", (sender, args) -> send(sender, escape(args[0])));
 ```
+
+When something's wrong, they see what:
+
+```chat
+<red>Stev isn't online. Use /reward <player> <item> [amount].
+<red>99 is too high, the highest is 64. Use /reward <player> <item> [amount].
+```
+
+What's in `< >` has to be there. What's in `[ ]` can be left out, and then `args` is shorter.
+
+| You write | What fits |
+|---|---|
+| `<player>` | Someone who's online. Get them with `player(args[0])`. |
+| `<amount>` | A whole number, 1 or higher. Get it with `Integer.parseInt(args[0])`. |
+| `<number>` | Any whole number |
+| `<decimal>` | A number like 2.5. Get it with `Double.parseDouble(args[0])`. |
+| `<item>` | An item like bread. Get it with `Material.valueOf(args[0])`. |
+| `<world>` | A world. Get it with `world(args[0])`. |
+| `<on\|off>` | One of these words. There can be more than two. |
+| `<price:1..64>` | A whole number from 1 to 64. The first or the last number can be left out, and `0.5..2.0` is for numbers like 1.5. |
+| `<name>` | One word. Every name that isn't in this list means that. |
+| `<message...>` | All that's left of the line. Only the last one can be like that. |
+
+`<price:amount>` is an amount that's called price. Players see that name when they get it wrong.
+
+Without anything behind the name, `args` has all words that were typed, and you check them yourself.
 
 ## find a player
 
-<!-- search: target other online name exact offline null -->
+<!-- search: target other online name exact offline seen null -->
 
-`player(name)` is the online player with exactly that name. When there's nobody, it's `null`, which means nothing.
+`player(name)` is the online player with exactly that name. After `<player>` there always is one. With a name from somewhere else it can be `null`, which means that there's nobody.
 
 ```java
-playerCommand("hug", (player, args) -> {
-	if (args.length == 0) {
-		send(player, "<red>Use /hug <player>.");
-		return;
-	}
+playerCommand("hug <player>", (player, args) -> {
 	Player other = player(args[0]);
-	if (other == null) {
-		send(player, "<red>" + escape(args[0]) + " isn't online.");
-		return;
-	}
 	send(player, "<light_purple>You hugged " + other.getName() + ".");
 	send(other, "<light_purple>" + player.getName() + " hugged you!");
+});
+
+// This one also finds players who aren't online
+command("seen <name>", (sender, args) -> {
+	OfflinePlayer other = Bukkit.getOfflinePlayerIfCached(args[0]);
+	if (other == null) {
+		send(sender, "<red>Nobody knows " + escape(args[0]) + ".");
+		return;
+	}
+	Instant last = Instant.ofEpochMilli(other.getLastSeen());
+	long hours = Duration.between(last, Instant.now()).toHours();
+	send(sender, "<gray>" + other.getName() + " was here " + hours + " hours ago.");
 });
 ```
 
@@ -82,24 +112,54 @@ playerCommand("fly", (player, args) -> {
 		.usage("/fly");
 ```
 
+## cooldown
+
+<!-- search: wait again spam limit feed last used reset time left once per day -->
+
+Makes players wait until they can use the command again. The time is saved, so a restart doesn't change it. The console never has to wait.
+
+```java
+playerCommand("feed", (player, args) -> {
+	if (player.getFoodLevel() == 20) {
+		send(player, "<gray>You aren't hungry.");
+		resetCooldown("feed", player); // This time doesn't count
+		return;
+	}
+	player.setFoodLevel(20);
+	send(player, "<green>That was good.");
+}).cooldown(minutes(5));
+```
+
+```chat
+<red>You can use /feed again in 4 minutes and 12 seconds.
+```
+
+`resetCooldown` works from everywhere, so an admin command can use it too.
+
 ## suggestions
 
 <!-- search: tab complete completion tabcomplete autocomplete options gamemode -->
 
-Without `tabComplete`, the names of online players are suggested. With it, you say what fits. `args.length` is 1 while someone types the first word. Words that don't start with what was typed are left out for you.
+Players, items, worlds and choices are suggested by themselves. For other names you say with `tabComplete` what fits. Words that don't start with what was typed are left out for you.
 
 ```java
-playerCommand("gm", (player, args) -> {
-	switch (args.length == 1 ? args[0].toLowerCase() : "") {
-		case "survival" -> player.setGameMode(GameMode.SURVIVAL);
-		case "creative" -> player.setGameMode(GameMode.CREATIVE);
-		case "spectator" -> player.setGameMode(GameMode.SPECTATOR);
-		default -> send(player, "<red>Use /gm survival, creative or spectator.");
-	}
-}).permission("my.gm").tabComplete((sender, args) -> {
-	return args.length == 1 ? List.of("survival", "creative", "spectator") : List.of();
+playerCommand("gm <survival|creative|spectator>", (player, args) -> {
+	player.setGameMode(GameMode.valueOf(args[0].toUpperCase()));
+}).permission("my.gm");
+
+playerCommand("saveplace <name>", (player, args) -> {
+	vars.set("places." + args[0], player.getLocation());
+	send(player, "<green>Saved.");
 });
+
+playerCommand("visit <place>", (player, args) -> {
+	Location place = vars.getLocation("places." + args[0]);
+	if (place == null) send(player, "<red>There's no place with that name.");
+	else player.teleportAsync(place);
+}).tabComplete((sender, args) -> vars.keys("places"));
 ```
+
+When there's nothing behind the name of the command, `tabComplete` is asked about every word, and `args.length` says which one it is. Without `tabComplete`, everyone who's online is suggested.
 
 ## subcommands
 
@@ -113,8 +173,8 @@ public class ServerEvent extends Script {
 
 	@Override
 	public void load() {
-		command("event", (sender, args) -> {
-			switch (args.length == 0 ? "info" : args[0].toLowerCase()) {
+		command("event <start|stop|info>", (sender, args) -> {
+			switch (args[0]) {
 				case "start" -> {
 					running = true;
 					broadcast("<gold>The event has started!");
@@ -124,10 +184,7 @@ public class ServerEvent extends Script {
 					broadcast("<gold>The event is over.");
 				}
 				case "info" -> send(sender, running ? "<green>It's on." : "<gray>It's off.");
-				default -> send(sender, "<red>Use /event start, stop or info.");
 			}
-		}).tabComplete((sender, args) -> {
-			return args.length == 1 ? List.of("start", "stop", "info") : List.of();
 		});
 	}
 }

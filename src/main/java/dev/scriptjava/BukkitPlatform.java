@@ -1,10 +1,13 @@
 package dev.scriptjava;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Registry;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -40,6 +43,11 @@ final class BukkitPlatform implements Platform {
 
 	private final Plugin plugin;
 	private final CommandNames commandNames = new CommandNames(Bukkit.getCommandMap().getKnownCommands());
+	private final List<String> itemNames = Registry.MATERIAL.stream()
+			.filter(type -> type.isItem() && !type.isAir())
+			.map(type -> type.getKey().getKey())
+			.sorted()
+			.toList();
 	private boolean refreshing;
 
 	BukkitPlatform(Plugin plugin) {
@@ -103,6 +111,26 @@ final class BukkitPlatform implements Platform {
 	/** The scheduler refuses tasks while the server stops. Nothing would run them anyway. */
 	private Task start(Supplier<BukkitTask> task) {
 		return plugin.isEnabled() ? new RunningTask(task.get()) : NOT_STARTED;
+	}
+
+	@Override
+	public long currentMillis() {
+		return System.currentTimeMillis();
+	}
+
+	@Override
+	public List<Player> players() {
+		return Script.players();
+	}
+
+	@Override
+	public List<String> worldNames() {
+		return Bukkit.getWorlds().stream().map(World::getName).toList();
+	}
+
+	@Override
+	public List<String> itemNames() {
+		return itemNames;
 	}
 
 	@Override

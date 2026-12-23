@@ -61,6 +61,18 @@ command("hi", (sender, args) -> {
 ```
 
 ```skript
+command /praise <player> <text>:
+	cooldown: 30 seconds
+	trigger:
+		send arg-2 to arg-1
+```
+```java
+playerCommand("praise <player> <text...>", (player, args) -> {
+	send(player(args[0]), escape(args[1]));
+}).cooldown(seconds(30));
+```
+
+```skript
 every 10 minutes:
 	broadcast "Vote!"
 ```

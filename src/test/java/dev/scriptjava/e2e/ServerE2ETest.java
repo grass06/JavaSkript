@@ -157,6 +157,34 @@ class ServerE2ETest {
 
 	@Test
 	@Order(5)
+	void argumentsAreChecked() throws IOException {
+		load("Args", """
+				public class Args extends Script {
+					@Override
+					public void load() {
+						command("e2eargs <item> <world> [size:0.5..2.0]", (sender, args) -> {
+							ItemStack item = item(Material.valueOf(args[0]), "<gold>Name", "<gray>Below");
+							log(String.join("+", args) + " in " + world(args[1]).getName());
+							log(item);
+						}).cooldown(hours(1));
+					}
+				}
+				""");
+		List<String> said = loggedBy("Args", server.run("e2eargs minecraft:bread World 1.50"));
+		assertEquals("BREAD+world+1.50 in world", said.getFirst());
+		assertTrue(said.getLast().contains("BREAD") && said.getLast().contains("Name") && said.getLast().contains("Below"), said.getLast());
+		String usage = " Use /e2eargs <item> <world> [size].";
+		assertHas(server.run("e2eargs air world"), "air isn't an item." + usage);
+		assertHas(server.run("e2eargs bread nowhere"), "There's no world called nowhere." + usage);
+		assertHas(server.run("e2eargs bread world 3"), "3 is too high, the highest is 2.0." + usage);
+		// The console never waits.
+		assertEquals(2, loggedBy("Args", server.run("e2eargs bread world")).size());
+		server.run("script disable Args");
+		Files.delete(scripts.resolve("-Args.java"));
+	}
+
+	@Test
+	@Order(6)
 	void runtimeErrorsNameTheLineAndNothingElseBreaks() {
 		List<String> said = server.run("e2efail x");
 		assertHas(said, "Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"");
@@ -165,7 +193,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(6)
+	@Order(7)
 	void aCompileErrorKeepsTheOldVersion() throws IOException {
 		script("Main", MAIN.replace("log(\"v1 unloaded\");", "lgo(\"oops\");"));
 		server.send("script reload Main");
@@ -178,7 +206,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(7)
+	@Order(8)
 	void aFailingLoadBringsTheOldVersionBack() throws IOException {
 		script("Main", MAIN.replace("v1", "v2").replace("on(ServerCommandEvent.class", "int boom = 1 / 0;\n\t\ton(ServerCommandEvent.class"));
 		server.send("script reload Main");
@@ -189,14 +217,14 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(8)
+	@Order(9)
 	void aReloadReplacesEverything() throws IOException {
 		load("Main", MAIN.replace("v1", "v3"));
 		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
 	}
 
 	@Test
-	@Order(9)
+	@Order(10)
 	void aScriptThatNeverLoadsLeavesNothing() throws IOException {
 		script("Half", """
 				public class Half extends Script {
@@ -219,7 +247,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(10)
+	@Order(11)
 	void takenCommandsComeBack() throws IOException {
 		assertHas(server.run("helpercmd"), "the helper's own command");
 		assertHas(server.run("seed"), "Seed: ");
@@ -243,7 +271,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(11)
+	@Order(12)
 	void commandsSurviveTheServersOwnReload() {
 		server.send("minecraft:reload");
 		server.waitFor("Reloading!");
@@ -253,7 +281,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(12)
+	@Order(13)
 	void disablingRenamesTheFile() {
 		List<String> said = server.run("script disable main");
 		assertEquals(List.of("v3 unloaded"), loggedBy("Main", said));
@@ -266,7 +294,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(13)
+	@Order(14)
 	void variablesSurviveARestart() throws Exception {
 		script("Vars", """
 				import org.bukkit.enchantments.Enchantment;
@@ -312,7 +340,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(14)
+	@Order(15)
 	void allScriptsLoadWhenTheServerStarts() {
 		String loaded = server.allLines().stream().filter(line -> line.contains("[script.java] Loaded ")).toList().getLast();
 		assertTrue(Pattern.compile("Loaded 4 scripts in \\d+ ms\\.$").matcher(loaded).find(), loaded);
@@ -321,7 +349,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(15)
+	@Order(16)
 	void reloadAllFollowsTheFolder() throws IOException {
 		Files.delete(scripts.resolve("Tasks.java"));
 		Files.delete(scripts.resolve("Uses.java"));
@@ -335,7 +363,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(16)
+	@Order(17)
 	void worksAfterBukkitsReload() {
 		server.send("bukkit:reload confirm");
 		server.waitFor("[Main] v4 unloaded");
@@ -345,7 +373,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(17)
+	@Order(18)
 	void everyExampleLoads() throws IOException {
 		Files.delete(scripts.resolve("Vars.java"));
 		Files.createDirectory(scripts.resolve("examples"));
@@ -360,20 +388,39 @@ class ServerE2ETest {
 
 	/** The ones that aren't only for players. If one of them fails, the last test finds it in the log. */
 	@Test
-	@Order(18)
+	@Order(19)
 	void commandsOfExamplesRun() throws IOException {
 		String examples = String.join("\n", Examples.all().values());
-		List<String> commands = Pattern.compile("(?<![.\\w])command\\(\"(\\w+)\"").matcher(examples).results()
+		List<String> commands = Pattern.compile("(?<![.\\w])command\\(\"(\\w+(?: [^\"]+)?)\"").matcher(examples).results()
 				.map(found -> found.group(1)).distinct().toList();
 		assertTrue(commands.size() > 20, commands.toString());
-		for (String command : commands) assertFalse(String.join("\n", server.run(command)).contains("Unknown or incomplete command"), command);
+		for (String command : commands) {
+			String said = String.join("\n", server.run(withArguments(command)));
+			assertFalse(said.contains("Unknown or incomplete command"), command);
+			// Nobody is online, so those with a player can't work.
+			assertEquals(command.contains("<player>"), said.contains("Use /"), said);
+		}
 		// It takes 5 seconds, and in that time the timers of the other examples run too.
 		server.send("start");
 		server.waitFor("Go!");
 	}
 
+	/** Turns "/timer <seconds:1..60> <what...>" into something that works. */
+	private static String withArguments(String command) {
+		return Pattern.compile("[<\\[](?:[^<>\\[\\]]*:)?([^<>\\[\\]]*)[>\\]]").matcher(command).replaceAll(argument -> switch (argument.group(1)) {
+			case "player" -> "Nobody";
+			case "amount", "number" -> "2";
+			case "decimal" -> "2.5";
+			case "item" -> "minecraft:bread";
+			case "world" -> "world";
+			case String type when type.contains("..") && !type.endsWith("...") -> type.substring(type.lastIndexOf('.') + 1);
+			case String type when type.contains("|") -> type.substring(0, type.indexOf('|'));
+			default -> "text";
+		});
+	}
+
 	@Test
-	@Order(19)
+	@Order(20)
 	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
 		List<Examples.Mistake> mistakes = Examples.mistakes();
 		assertTrue(mistakes.size() > 5, mistakes.toString());
@@ -390,7 +437,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(20)
+	@Order(21)
 	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();

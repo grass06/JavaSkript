@@ -1,5 +1,6 @@
 package dev.scriptjava;
 
+import static dev.scriptjava.Script.seconds;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -100,12 +101,121 @@ class ScriptRuntimeTest {
 	@Test
 	void badCommandNamesAreExplained() throws Throwable {
 		start(script -> {
-			for (String name : List.of("", "/", "go home", "a\tb")) {
+			for (String name : List.of("", "/", "pay<player>")) {
 				assertEquals("'" + name + "' can't be a command name. Use one word, like \"spawn\".",
 						assertThrows(IllegalArgumentException.class, () -> script.command(name, (sender, args) -> {})).getMessage());
+			}
+			for (String name : List.of("", "go home", "a\tb", "pay <player>")) {
 				assertThrows(IllegalArgumentException.class, () -> script.command("ok", (sender, args) -> {}).aliases(name));
 			}
+			assertEquals("Can't read \"go home\": Put < > or [ ] around 'home'.",
+					assertThrows(IllegalArgumentException.class, () -> script.command("go home", (sender, args) -> {})).getMessage());
 		});
+	}
+
+	@Test
+	void argumentsAreCheckedBeforeTheCodeRuns() throws Throwable {
+		start(script -> {
+			script.command("/Give <player> <amount>", (sender, args) -> heard.add(String.join("+", args))).aliases("g");
+			script.command("say <message...>", (sender, args) -> heard.add(args[0])).usage("/say <what you want>");
+			script.command("any", (sender, args) -> heard.add(args.length + " words"));
+		});
+		FakeSender steve = FakeSender.player("Steve");
+		platform.online.add(steve.player());
+		Command give = platform.command("give");
+		assertEquals("/give <player> <amount>", give.getUsage());
+		give.execute(steve.sender(), "g", new String[] {"steve", "5"});
+		give.execute(steve.sender(), "g", new String[] {"steve", "0"});
+		give.execute(steve.sender(), "g", new String[] {"steve"});
+		platform.command("say").execute(steve.sender(), "say", new String[0]);
+		platform.command("say").execute(steve.sender(), "say", new String[] {"hi", "all"});
+		platform.command("any").execute(steve.sender(), "any", new String[] {"a", "b", "c"});
+		assertEquals(List.of("Steve+5", "hi all", "3 words"), heard);
+		assertEquals(List.of("0 is too low, the lowest is 1. Use /give <player> <amount>.", "Use /give <player> <amount>.",
+				"Use /say <what you want>."), steve.messages());
+		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
+		assertEquals(List.of(), platform.logged());
+	}
+
+	@Test
+	void cooldownsMakePlayersWait() throws Throwable {
+		start(script -> script.command("kit", (sender, args) -> heard.add(sender.getName())).cooldown(seconds(5)));
+		FakeSender steve = FakeSender.player("Steve");
+		FakeSender console = FakeSender.console();
+		use("kit", steve);
+		platform.tick(30);
+		use("kit", steve);
+		use("kit", FakeSender.player("Alex"));
+		use("kit", console);
+		use("kit", console);
+		assertEquals(List.of("Steve", "Alex", "CONSOLE", "CONSOLE"), heard);
+		assertEquals(List.of("You can use /kit again in 4 seconds."), steve.messages());
+		platform.tick(70);
+		use("kit", steve);
+		assertEquals("Steve", heard.getLast());
+		assertEquals(1, steve.messages().size());
+	}
+
+	@Test
+	void aCooldownOnlyCountsWhenTheCommandWorked() throws Throwable {
+		start(script -> script.command("roll <number>", (sender, args) -> heard.add("" + 6 / Integer.parseInt(args[0])))
+				.permission("my.roll").cooldown(seconds(5)));
+		FakeSender steve = FakeSender.player("Steve", "my.roll");
+		use("roll", FakeSender.player("Alex"), "1");
+		use("roll", steve, "x");
+		use("roll", steve, "0");
+		use("roll", steve, "2");
+		use("roll", steve, "3");
+		assertEquals(List.of("3"), heard);
+		assertEquals(List.of("x isn't a whole number. Use /roll <number>.", "Something went wrong with /roll.",
+				"You can use /roll again in 5 seconds."), steve.messages());
+	}
+
+	@Test
+	void aCooldownIsStillThereAfterAReload() throws Throwable {
+		Consumer<TestScript> daily = script -> script.playerCommand("daily", (player, args) -> heard.add("x")).cooldown(seconds(60));
+		FakeSender steve = FakeSender.player("Steve");
+		start(daily);
+		use("daily", steve);
+		runtime.close();
+
+		TestScript.onLoad = daily;
+		runtime(new ScriptClassLoader(Map.of(), getClass().getClassLoader())).start(TestScript.class);
+		use("daily", steve);
+		assertEquals(List.of("You can use /daily again in 1 minute."), steve.messages());
+		assertEquals(1, heard.size());
+	}
+
+	@Test
+	void cooldownsCanBeReset() throws Throwable {
+		start(script -> {
+			script.playerCommand("Try", (player, args) -> {
+				heard.add("tried");
+				if (args.length > 0) Script.resetCooldown("Try", player);
+			}).cooldown(seconds(5));
+			script.playerCommand("again", (player, args) -> Script.resetCooldown("/try", player));
+		});
+		FakeSender steve = FakeSender.player("Steve");
+		use("try", steve, "it didn't work");
+		use("try", steve);
+		use("try", steve);
+		assertEquals(2, heard.size());
+		use("again", steve);
+		use("try", steve);
+		assertEquals(3, heard.size());
+	}
+
+	@Test
+	void oldCooldownsAreCleanedUp() throws Throwable {
+		Script.vars.set("cooldowns.clean.a", platform.currentMillis() - 1);
+		Script.vars.set("cooldowns.clean.b", platform.currentMillis() + 1);
+		Script.vars.set("cooldowns.clean.c", "something else");
+		start(script -> script.command("clean", (sender, args) -> {}).cooldown(1));
+		assertEquals(List.of("b"), Script.vars.keys("cooldowns.clean"));
+	}
+
+	private void use(String command, FakeSender who, String... args) {
+		platform.command(command).execute(who.sender(), command, args);
 	}
 
 	@Test
@@ -162,6 +272,23 @@ class ScriptRuntimeTest {
 		assertEquals(List.of(), platform.command("broken").tabComplete(steve.sender(), "broken", new String[] {""}));
 		assertTrue(platform.adminMessages.getFirst().startsWith("Error in Test.java (tab completion of /broken): ArrayIndexOutOfBounds"),
 				platform.adminMessages.toString());
+	}
+
+	@Test
+	void argumentsAreSuggestedByTheirType() throws Throwable {
+		start(script -> {
+			script.command("mode <on|off|other> <name> <player>", (sender, args) -> {})
+					.tabComplete((sender, args) -> args.length == 2 ? List.of("one", "two") : List.of("never"));
+			script.command("plain <name>", (sender, args) -> {});
+		});
+		FakeSender steve = FakeSender.player("Steve");
+		platform.online.addAll(List.of(steve.player(), FakeSender.player("Alex").player()));
+		Command mode = platform.command("mode");
+		assertEquals(List.of("on", "off", "other"), mode.tabComplete(steve.sender(), "mode", new String[] {"O"}));
+		assertEquals(List.of("two"), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "t"}));
+		assertEquals(List.of("Alex"), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "x", "a"}));
+		assertEquals(List.of(), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "x", "Alex", ""}));
+		assertEquals(List.of(), platform.command("plain").tabComplete(steve.sender(), "plain", new String[] {""}));
 	}
 
 	@Test
@@ -304,6 +431,7 @@ class ScriptRuntimeTest {
 		assertEquals(20, Script.seconds(1));
 		assertEquals(10, Script.seconds(0.5));
 		assertEquals(1200, Script.minutes(1));
+		assertEquals(72000, Script.hours(1));
 	}
 
 	@Test

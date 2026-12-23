@@ -128,20 +128,19 @@ final class ScriptRuntime {
 		platform.listen(listener, type, priority, event -> run(type.getSimpleName(), () -> code.run(event)));
 	}
 
-	ScriptCommand command(String commandName, CommandCallback code) {
-		ScriptCommand command = new ScriptCommand(commandName, code);
+	ScriptCommand command(String text, CommandCallback code) {
+		return add(new ScriptCommand(text, false, code));
+	}
+
+	ScriptCommand playerCommand(String text, PlayerCommandCallback code) {
+		return add(new ScriptCommand(text, true, (sender, args) -> code.run((Player) sender, args)));
+	}
+
+	private ScriptCommand add(ScriptCommand command) {
 		newCommands.add(command);
 		// The options are set after this returns. In load() there's time for that, after it one tick is enough.
 		if (script != null) later("command", 1, this::registerCommands);
 		return command;
-	}
-
-	ScriptCommand playerCommand(String commandName, PlayerCommandCallback code) {
-		String shownName = ScriptCommand.cleanName(commandName);
-		return command(commandName, (sender, args) -> {
-			if (sender instanceof Player player) code.run(player, args);
-			else refuse(sender, "Only players can use /" + shownName + ".");
-		});
 	}
 
 	private void registerCommands() {
@@ -152,10 +151,6 @@ final class ScriptRuntime {
 			commands.add(command);
 		}
 		platform.refreshCommands();
-	}
-
-	private static void refuse(CommandSender sender, String reason) {
-		sender.sendMessage(Component.text(reason, NamedTextColor.RED));
 	}
 
 	Task later(String where, long delay, TaskCallback code) {
@@ -225,33 +220,57 @@ final class ScriptRuntime {
 
 	private final class RunningCommand extends Command {
 		private final ScriptCommand options;
+		/** Null when it has none. */
+		private final Cooldown cooldown;
 
 		RunningCommand(ScriptCommand options) {
 			super(options.name, options.description, options.usage, options.aliases);
 			this.options = options;
 			setPermission(options.permission);
+			cooldown = options.cooldown <= 0 ? null : new Cooldown(options.name, options.cooldown, platform);
+			if (cooldown != null) cooldown.forgetOld();
 		}
 
 		@Override
-		public boolean execute(CommandSender sender, String label, String[] args) {
-			if (!testPermissionSilent(sender)) {
-				refuse(sender, "You don't have permission to use /" + getName() + ".");
-			} else if (!run("/" + getName(), () -> options.callback.run(sender, args))) {
-				// Most players can't see the error itself, and without this it looks like the command did nothing.
-				refuse(sender, "Something went wrong with /" + getName() + ".");
+		public boolean execute(CommandSender sender, String label, String[] words) {
+			try {
+				use(sender, words);
+			} catch (Refusal refusal) {
+				sender.sendMessage(Component.text(refusal.getMessage(), NamedTextColor.RED));
 			}
 			return true;
 		}
 
+		private void use(CommandSender sender, String[] words) throws Refusal {
+			String name = "/" + getName();
+			if (!testPermissionSilent(sender)) throw new Refusal("You don't have permission to use " + name + ".");
+			Player player = sender instanceof Player someone ? someone : null;
+			if (options.onlyPlayers && player == null) throw new Refusal("Only players can use " + name + ".");
+			String[] args = options.pattern == null ? words
+					: options.pattern.check(words, "Use " + options.usage + ".", sender, platform);
+
+			boolean waits = cooldown != null && player != null;
+			if (waits) {
+				cooldown.check(player);
+				// Before the code, so that it can reset it.
+				cooldown.start(player);
+			}
+			if (run(name, () -> options.callback.run(sender, args))) return;
+			if (waits) Cooldown.reset(getName(), player.getUniqueId());
+			// Most players can't see the error itself, and without this it looks like the command did nothing.
+			throw new Refusal("Something went wrong with " + name + ".");
+		}
+
 		@Override
-		public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+		public List<String> tabComplete(CommandSender sender, String alias, String[] words) {
 			if (!testPermissionSilent(sender)) return List.of();
-			if (options.tabCallback == null) return super.tabComplete(sender, alias, args);
+			if (options.pattern == null && options.tabCallback == null) return super.tabComplete(sender, alias, words);
 			List<String> matching = new ArrayList<>();
 			run("tab completion of /" + getName(), () -> {
-				Collection<String> all = options.tabCallback.run(sender, args);
+				Collection<String> all = options.pattern == null ? null : options.pattern.suggest(words, sender, platform);
+				if (all == null && options.tabCallback != null) all = options.tabCallback.run(sender, words);
 				if (all == null) return;
-				String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+				String typed = words[words.length - 1].toLowerCase(Locale.ROOT);
 				all.stream().filter(text -> text.toLowerCase(Locale.ROOT).startsWith(typed)).forEach(matching::add);
 			});
 			return matching;
