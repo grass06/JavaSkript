@@ -23,7 +23,12 @@ export function RichText({ parts }: { parts: Text[] }): ReactNode {
 /** Code between text. The name of a color or a style looks like what it does. */
 export function Code({ text, className }: { text: string; className?: string }): ReactElement {
 	const style = styleOfTag(text);
-	return <code className={cn("bg-panel px-1.5 py-0.5 text-white in-[a]:text-inherit", className)}>{style ? <Styled style={style}>{text}</Styled> : text}</code>;
+	return <code className={cn("bg-panel px-1.5 py-0.5 text-white in-[a]:text-inherit", className)}>{style ? <Styled style={style}>{text}</Styled> : withMinus(text)}</code>;
+}
+
+/** A line may end after a "-", but the one in front of a name belongs to it: "-Welcome.java". */
+function withMinus(text: string): ReactNode {
+	return text.split(/(-[\w.]+)/).map((part, index) => index % 2 ? <span className="whitespace-nowrap" key={index}>{part}</span> : part);
 }
 
 const previews = createPreviews<Topic>();
