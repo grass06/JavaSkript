@@ -42,6 +42,7 @@ const SHOWN = Object.entries({
 	command: "/commands/make-one",
 	timer: "/time/every",
 	variable: "/variables/set-and-get",
+	menu: "/items/chest-menu",
 }).map(([name, path]) => {
 	const topic = topicAt(path), example = topic?.blocks.find(block => block.type === "example");
 	if (!topic || !example?.part) throw new Error(`The first page can't show an example from ${path}`);

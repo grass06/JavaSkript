@@ -57,12 +57,12 @@ function Names({ items }: { items: string[][] }): ReactElement {
 
 function OneTable({ table: { head, rows } }: { table: Table }): ReactElement {
 	return (
-		<div className="my-4 border">
+		<div className="@container my-4 border">
 			<table className="w-full max-sm:block">
 				<thead className="max-sm:hidden">
 					<tr className="border-b bg-panel">{head.map((cell, index) => <th className="px-3 py-1 text-left font-normal text-muted" key={index}><RichText parts={cell} /></th>)}</tr>
 				</thead>
-				<Rows first="sm:w-1 sm:pr-6 sm:whitespace-nowrap" rows={rows} lines />
+				<Rows first="sm:w-1 sm:pr-6 [&>div]:sm:w-max [&>div]:sm:max-w-[round(down,62cqw,1px)]" rows={rows} lines />
 			</table>
 		</div>
 	);
@@ -93,7 +93,7 @@ function Rows({ rows, first, lines }: { rows: Text[][][]; first: string; lines?:
 		<tbody className="max-sm:block">
 			{rows.map((row, index) => (
 				<tr className={cn("transition-colors duration-100 hover:bg-panel max-sm:block max-sm:py-1", lines && "not-first:border-t")} key={index}>
-					{row.map((cell, index) => <td className={cn("px-3 align-top max-sm:block", lines && "sm:py-1", index === 0 && first, index === 0 && "[&>code]:bg-transparent [&>code]:p-0")} key={index}><RichText parts={cell} /></td>)}
+					{row.map((cell, index) => <td className={cn("px-3 align-top wrap-break-word max-sm:block", lines && "sm:py-1", index === 0 && first, index === 0 && "[&>div>code]:bg-transparent [&>div>code]:p-0")} key={index}><div><RichText parts={cell} /></div></td>)}
 				</tr>
 			))}
 		</tbody>

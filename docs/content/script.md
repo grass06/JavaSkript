@@ -231,3 +231,5 @@ public class IronTrapdoors extends Script {
 log(name() + " sees " + players().size() + " players");
 log(players());
 ```
+
+If you only want to know something once, [`/script run`](start.md#try-code) shows it without a script.

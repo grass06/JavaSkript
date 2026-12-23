@@ -9,18 +9,23 @@ public class Welcome extends Script {
 	public void load() {
 		on(PlayerJoinEvent.class, event -> send(event.getPlayer(), "<green>Welcome!"));
 
-		playerCommand("spawn", (player, args) -> player.teleport(world("world").getSpawnLocation()));
+		playerCommand("hug <player>", (player, args) -> broadcast(player.getName() + " hugged " + args[0] + "!"))
+				.cooldown(seconds(30));
 
 		every(minutes(10), () -> broadcast("<gold>Don't forget to vote!"));
 	}
 }
 ```
 
-- **All of Paper is there.** You can use everything a plugin can, and the classes of other plugins too.
-- **Reloads are safe.** Events, commands and timers of the old version go away by themselves. If the new version has a
-  mistake, the old one keeps running.
+- **Saving is enough.** The new version of a script runs right away, and the events, commands and timers of the old one
+  are gone. If the new one has a mistake, the old one keeps running.
 - **Errors tell you where.** You see the file and the line in the console and in the chat.
+- **Commands check what players type.** With `"pay <player> <amount>"` they get suggestions, and see what's wrong when
+  they mistype.
+- **Menus and sidebars are short.** A chest with buttons in it takes about as many lines as it has buttons.
 - **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart.
+- **Scripts can share code.** They all can use what's in the `shared` folder.
+- **All of Paper is there.** You can use everything a plugin can, and the classes of other plugins too.
 
 **[The docs](https://grass06.github.io/script.java/)** have an example for everything it can do, and show how the things
 you know from Skript look in Java.
@@ -73,8 +78,8 @@ A script is off when its name, or the name of its folder, starts with `-`.
 
 - A script can do everything the server can. Only use scripts you trust.
 - A reload starts a script from zero, so its fields are empty again. Keep what has to stay in `vars`.
-- Use script.java's own `on`, `command`, `later`, `every` and `async`. What you register directly with Bukkit doesn't go
-  away on a reload.
+- Use script.java's own `on`, `command`, `later`, `every`, `repeat` and `async`. What you register directly with Bukkit
+  doesn't go away on a reload.
 
 ## Build it yourself
 

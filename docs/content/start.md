@@ -343,7 +343,7 @@ Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour
 | `/script run vars.getInt("coins." + player.getUniqueId())` | Shows what's in a variable |
 | `/script run player.heal(20); player.setFoodLevel(20)` | Does one thing after the other |
 | `/script run broadcast("<rainbow>Hello!")` | Lets you see how that looks |
-| `/script run every(20, () -> player.sendActionBar(text(player.getPing() + " ms")))` | Goes on until the next `/script run` |
+| `/script run on(BlockBreakEvent.class, event -> log(event.getBlock()))` | Writes every broken block to the console, until the next `/script run` |
 
 A timer, an event or a command that it starts stays until you run something else. `/script run` with nothing after it only stops that.
 
