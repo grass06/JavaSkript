@@ -95,6 +95,24 @@ public abstract class Script {
 	}
 
 	/**
+	 * Shows lines on the right side of a player's screen: {@code sidebar(player, "<gold>My server", "Kills: 5", "Ping: 20
+	 * ms")}. There's room for 15. Use it again when something changed, and only that is sent.
+	 */
+	public void sidebar(Player player, String title, String... lines) {
+		sidebar(player, title, List.of(lines));
+	}
+
+	/** Like the other one, with the lines in a list. */
+	public void sidebar(Player player, String title, List<String> lines) {
+		runtime.sidebar(player, title, lines);
+	}
+
+	/** Takes this script's sidebar away from a player. */
+	public void hideSidebar(Player player) {
+		runtime.hideSidebar(player);
+	}
+
+	/**
 	 * Runs slow code, like reading files or websites, without stopping the server. Most of the Bukkit API doesn't work
 	 * there: go back with {@link #sync}.
 	 */

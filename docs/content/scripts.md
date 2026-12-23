@@ -477,51 +477,36 @@ public class Vanish extends Script {
 
 ## Sidebar.java
 
-<!-- search: scoreboard sidebar board lines objective score kills ping -->
+<!-- search: scoreboard sidebar board lines objective score kills ping toggle -->
 
-A list on the right side of the screen that keeps itself up to date.
+A list on the right side of the screen that keeps itself up to date. `/sidebar` turns it off and on, for everyone on their own.
 
 ```java
-import io.papermc.paper.scoreboard.numbers.NumberFormat;
-
 public class Sidebar extends Script {
 	@Override
 	public void load() {
-		players().forEach(this::create);
-		on(PlayerJoinEvent.class, event -> create(event.getPlayer()));
 		every(seconds(1), () -> players().forEach(this::update));
-	}
 
-	@Override
-	public void unload() {
-		Scoreboard normal = Bukkit.getScoreboardManager().getMainScoreboard();
-		for (Player player : players()) player.setScoreboard(normal);
-	}
-
-	private void create(Player player) {
-		Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
-		Objective sidebar = board.registerNewObjective(
-				"sidebar", Criteria.DUMMY, text("<gold><bold>My server"));
-		sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
-		sidebar.numberFormat(NumberFormat.blank()); // Hides the red numbers
-		player.setScoreboard(board);
-		update(player);
+		playerCommand("sidebar", (player, args) -> {
+			boolean off = !vars.getBoolean(offVariable(player));
+			vars.set(offVariable(player), off);
+			if (off) hideSidebar(player);
+			else update(player);
+		});
 	}
 
 	private void update(Player player) {
-		Objective sidebar = player.getScoreboard().getObjective("sidebar");
-		if (sidebar == null) return;
-		List<String> lines = List.of(
+		if (vars.getBoolean(offVariable(player))) return;
+		sidebar(player, "<gold><bold>My server",
 				"<gray>Hi <white>" + player.getName(),
 				"",
 				"<gray>Online: <green>" + players().size(),
 				"<gray>Kills: <green>" + player.getStatistic(Statistic.MOB_KILLS),
 				"<gray>Ping: <green>" + player.getPing() + " ms");
-		for (int i = 0; i < lines.size(); i++) {
-			Score line = sidebar.getScore("line" + i);
-			line.setScore(lines.size() - i); // The highest one is at the top
-			line.customName(text(lines.get(i)));
-		}
+	}
+
+	private String offVariable(Player player) {
+		return "sidebar.off." + player.getUniqueId();
 	}
 }
 ```

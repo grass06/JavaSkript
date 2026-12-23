@@ -1,6 +1,6 @@
 # messages
 
-Text with colors and links, titles, boss bars and sounds.
+Text with colors and links, titles, boss bars, sidebars and sounds.
 
 ## send
 
@@ -174,6 +174,27 @@ playerCommand("storm", (player, args) -> {
 	});
 });
 ```
+
+## sidebar
+
+<!-- search: scoreboard board lines right side kills ping score objective list -->
+
+Lines on the right side of the screen, up to 15. Use it again when something changed. Only what's different is sent, so once a second is fine.
+
+```java
+every(seconds(1), () -> {
+	for (Player player : players()) {
+		sidebar(player, "<gold><bold>My server",
+				"<gray>Online: <green>" + players().size(),
+				"",
+				"<gray>Ping: <green>" + player.getPing() + " ms");
+	}
+});
+```
+
+The lines can also be a `List<String>`. `hideSidebar(player)` takes it away again, like in [`scripts/Sidebar.java`](scripts.md#sidebarjava).
+
+A player only sees one scoreboard at a time. While the sidebar is there, the server's own one isn't, so the colors of its teams don't show.
 
 ## sound
 

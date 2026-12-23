@@ -4,7 +4,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
@@ -47,6 +49,38 @@ final class FakePlatform implements Platform {
 		}
 	}
 
+	static final class FakeBoard implements Board {
+		String title;
+		final String[] lines = new String[15];
+		/** Everything that was sent. */
+		final List<String> sent = new ArrayList<>();
+		boolean visible;
+		boolean removed;
+
+		@Override
+		public void title(Component title) {
+			this.title = FakeSender.plain(title);
+			sent.add("title " + this.title);
+		}
+
+		@Override
+		public void line(int line, Component text) {
+			lines[line] = text == null ? null : FakeSender.plain(text);
+			sent.add(line + " " + lines[line]);
+		}
+
+		@Override
+		public void show() {
+			visible = true;
+		}
+
+		@Override
+		public void remove() {
+			removed = true;
+		}
+	}
+
+	final Map<Player, FakeBoard> boards = new HashMap<>();
 	final List<Listening> listeners = new ArrayList<>();
 	final List<Command> commands = new ArrayList<>();
 	final List<FakeTask> tasks = new ArrayList<>();
@@ -177,6 +211,13 @@ final class FakePlatform implements Platform {
 	@Override
 	public Inventory createInventory(InventoryHolder holder, int size, Component title) {
 		return new FakeInventory(holder, size, title).inventory();
+	}
+
+	@Override
+	public Board createBoard(Player player) {
+		FakeBoard board = new FakeBoard();
+		boards.put(player, board);
+		return board;
 	}
 
 	@Override

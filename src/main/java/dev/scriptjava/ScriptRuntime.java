@@ -26,6 +26,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 /** Runs one version of a script, and takes away everything it registered when that version has to go. */
 final class ScriptRuntime {
@@ -43,6 +44,8 @@ final class ScriptRuntime {
 	/** The ones that still have to run. Scripts can also start and stop them from async code, so hold its lock. */
 	private final Set<RunningTask> tasks = new HashSet<>();
 	private boolean hasMenus;
+	/** Null until it's used. */
+	private Sidebars sidebars;
 	/** Null until its load() is done. */
 	private volatile Script script;
 	private volatile boolean closed;
@@ -113,6 +116,7 @@ final class ScriptRuntime {
 				if (Menu.of(player.getOpenInventory().getTopInventory(), this) != null) player.closeInventory();
 			}
 		}
+		if (sidebars != null) sidebars.hideAll();
 		platform.stopListening(listener);
 		if (commands.isEmpty()) return;
 		// The other way around, so that a name that was taken twice goes back to its first owner.
@@ -201,6 +205,19 @@ final class ScriptRuntime {
 			});
 		}
 		return new Menu(this, platform, title, rows);
+	}
+
+	void sidebar(Player player, String title, List<String> lines) {
+		if (closed) return;
+		if (sidebars == null) {
+			sidebars = new Sidebars(platform);
+			listen(PlayerQuitEvent.class, EventPriority.MONITOR, event -> sidebars.hide(event.getPlayer()));
+		}
+		sidebars.show(player, title, lines);
+	}
+
+	void hideSidebar(Player player) {
+		if (sidebars != null) sidebars.hide(player);
 	}
 
 	Task async(TaskCallback code) {

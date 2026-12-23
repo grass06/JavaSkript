@@ -50,6 +50,9 @@ interface Platform {
 	/** A chest that isn't in the world. */
 	Inventory createInventory(InventoryHolder holder, int size, Component title);
 
+	/** An empty one. The player doesn't see it yet. */
+	Board createBoard(Player player);
+
 	/** @param error may be null */
 	void log(Level level, String message, Throwable error);
 

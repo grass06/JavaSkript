@@ -19,6 +19,7 @@ final class FakeSender implements InvocationHandler {
 	final List<Component> received = new ArrayList<>();
 	/** Players this one can't see. */
 	final Set<Player> hidden = new HashSet<>();
+	boolean online = true;
 	/** What's open on the screen. When it's no menu, it's the player's own inventory. */
 	FakeInventory open = new FakeInventory(null, 5, null);
 	private final UUID id = UUID.randomUUID();
@@ -71,6 +72,9 @@ final class FakeSender implements InvocationHandler {
 			}
 			case "canSee" -> {
 				return !hidden.contains(args[0]);
+			}
+			case "isOnline" -> {
+				return online;
 			}
 			case "openInventory" -> {
 				open = (FakeInventory) Proxy.getInvocationHandler(args[0]);

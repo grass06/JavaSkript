@@ -183,8 +183,97 @@ class ServerE2ETest {
 		Files.delete(scripts.resolve("-Args.java"));
 	}
 
+	/** Steve is a robot that can click and tell what it sees. */
 	@Test
 	@Order(6)
+	void menusWork() throws IOException {
+		load("Robot", Files.readString(Path.of("src/test/resources/Robot.java")));
+		load("Menus", """
+				public class Menus extends Script {
+					@Override
+					public void load() {
+						Menu shop = menu("<green>Shop", 3)
+								.button(13, Material.BREAD, "<gold>Bread", player -> {
+									log("bread for " + player.getName());
+									player.closeInventory();
+								})
+								.button(14, Material.APPLE, "Apple", (player, click) -> log(click))
+								.fill(Material.GRAY_STAINED_GLASS_PANE);
+						playerCommand("shop", (player, args) -> {
+							shop.open(player);
+							ItemStack[] items = player.getOpenInventory().getTopInventory().getContents();
+							log(Stream.of(items).map(item -> item.getType().name()).distinct().toList());
+						});
+						playerCommand("mine", (player, args) -> log(player.getInventory().isEmpty() + " " + player.getItemOnCursor().getType()));
+					}
+				}
+				""");
+		server.run("robot Steve join");
+		assertEquals(List.of("[GRAY_STAINED_GLASS_PANE, BREAD, APPLE]"), loggedBy("Menus", server.run("robot Steve use shop")));
+		assertEquals("Shop | 0", steveSees());
+		server.run("robot Steve click 0 left");
+		for (String click : List.of("LEFT", "RIGHT", "SHIFT")) {
+			server.send("robot Steve click 14 " + click.toLowerCase());
+			server.waitFor("[Menus] " + click);
+		}
+		server.send("robot Steve click 13 left");
+		server.waitFor("[Menus] bread for Steve");
+		assertEquals("nothing | 0", steveSees());
+		assertEquals(List.of("true AIR"), loggedBy("Menus", server.run("robot Steve use mine")));
+
+		server.run("robot Steve use shop");
+		assertEquals("Shop | 0", steveSees());
+		server.run("script disable Menus");
+		assertEquals("nothing | 0", steveSees());
+		Files.delete(scripts.resolve("-Menus.java"));
+	}
+
+	@Test
+	@Order(7)
+	void sidebarsWork() throws IOException {
+		String text = """
+				public class Board extends Script {
+					@Override
+					public void load() {
+						playerCommand("board <show...>", (player, args) -> sidebar(player, "<gold>Board", args[0].split(" ")));
+						playerCommand("noboard", (player, args) -> hideSidebar(player));
+					}
+				}
+				""";
+		load("Board", text);
+		load("Another", text.replace("Board", "Another").replace("board", "another"));
+		server.run("robot Steve use board a b c");
+		assertEquals("nothing | Board: a, b, c | 5", steveSees());
+		server.run("robot Steve use board a b c");
+		assertEquals("nothing | Board: a, b, c | 0", steveSees());
+		server.run("robot Steve use board a x");
+		assertEquals("nothing | Board: a, x | 2", steveSees());
+
+		// The newest is on top. The one below still gets what's new, and it's there again when the other one goes.
+		server.run("robot Steve use another one");
+		assertTrue(steveSees().startsWith("nothing | Another: one | "));
+		server.run("robot Steve use board new");
+		assertEquals("nothing | Another: one | 0", steveSees());
+		server.run("robot Steve use noanother");
+		assertTrue(steveSees().startsWith("nothing | Board: new | "));
+
+		server.run("robot Steve use another one");
+		server.run("script disable Board");
+		assertTrue(steveSees().startsWith("nothing | Another: one | "));
+		server.run("script disable Another");
+		assertTrue(steveSees().matches("nothing \\| \\d"));
+		server.run("robot Steve leave");
+		for (String name : List.of("-Board", "-Another", "Robot")) Files.delete(scripts.resolve(name + ".java"));
+		server.run("script reload Robot");
+	}
+
+	/** The screen that's open, the sidebar, and how much of the sidebar was sent since the last time. */
+	private static String steveSees() {
+		return loggedBy("Robot", server.run("robot Steve sees")).getLast().replace("Steve sees ", "");
+	}
+
+	@Test
+	@Order(8)
 	void runtimeErrorsNameTheLineAndNothingElseBreaks() {
 		List<String> said = server.run("e2efail x");
 		assertHas(said, "Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"");
@@ -193,7 +282,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(7)
+	@Order(9)
 	void aCompileErrorKeepsTheOldVersion() throws IOException {
 		script("Main", MAIN.replace("log(\"v1 unloaded\");", "lgo(\"oops\");"));
 		server.send("script reload Main");
@@ -206,7 +295,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(8)
+	@Order(10)
 	void aFailingLoadBringsTheOldVersionBack() throws IOException {
 		script("Main", MAIN.replace("v1", "v2").replace("on(ServerCommandEvent.class", "int boom = 1 / 0;\n\t\ton(ServerCommandEvent.class"));
 		server.send("script reload Main");
@@ -217,14 +306,14 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(9)
+	@Order(11)
 	void aReloadReplacesEverything() throws IOException {
 		load("Main", MAIN.replace("v1", "v3"));
 		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
 	}
 
 	@Test
-	@Order(10)
+	@Order(12)
 	void aScriptThatNeverLoadsLeavesNothing() throws IOException {
 		script("Half", """
 				public class Half extends Script {
@@ -247,7 +336,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(11)
+	@Order(13)
 	void takenCommandsComeBack() throws IOException {
 		assertHas(server.run("helpercmd"), "the helper's own command");
 		assertHas(server.run("seed"), "Seed: ");
@@ -271,7 +360,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(12)
+	@Order(14)
 	void commandsSurviveTheServersOwnReload() {
 		server.send("minecraft:reload");
 		server.waitFor("Reloading!");
@@ -281,7 +370,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(13)
+	@Order(15)
 	void disablingRenamesTheFile() {
 		List<String> said = server.run("script disable main");
 		assertEquals(List.of("v3 unloaded"), loggedBy("Main", said));
@@ -294,7 +383,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(14)
+	@Order(16)
 	void variablesSurviveARestart() throws Exception {
 		script("Vars", """
 				import org.bukkit.enchantments.Enchantment;
@@ -340,7 +429,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(15)
+	@Order(17)
 	void allScriptsLoadWhenTheServerStarts() {
 		String loaded = server.allLines().stream().filter(line -> line.contains("[script.java] Loaded ")).toList().getLast();
 		assertTrue(Pattern.compile("Loaded 4 scripts in \\d+ ms\\.$").matcher(loaded).find(), loaded);
@@ -349,7 +438,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(16)
+	@Order(18)
 	void reloadAllFollowsTheFolder() throws IOException {
 		Files.delete(scripts.resolve("Tasks.java"));
 		Files.delete(scripts.resolve("Uses.java"));
@@ -363,7 +452,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(17)
+	@Order(19)
 	void worksAfterBukkitsReload() {
 		server.send("bukkit:reload confirm");
 		server.waitFor("[Main] v4 unloaded");
@@ -373,7 +462,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(18)
+	@Order(20)
 	void everyExampleLoads() throws IOException {
 		Files.delete(scripts.resolve("Vars.java"));
 		Files.createDirectory(scripts.resolve("examples"));
@@ -388,7 +477,7 @@ class ServerE2ETest {
 
 	/** The ones that aren't only for players. If one of them fails, the last test finds it in the log. */
 	@Test
-	@Order(19)
+	@Order(21)
 	void commandsOfExamplesRun() throws IOException {
 		String examples = String.join("\n", Examples.all().values());
 		List<String> commands = Pattern.compile("(?<![.\\w])command\\(\"(\\w+(?: [^\"]+)?)\"").matcher(examples).results()
@@ -420,7 +509,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(20)
+	@Order(22)
 	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
 		List<Examples.Mistake> mistakes = Examples.mistakes();
 		assertTrue(mistakes.size() > 5, mistakes.toString());
@@ -437,7 +526,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(21)
+	@Order(23)
 	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();

@@ -141,6 +141,11 @@ final class BukkitPlatform implements Platform {
 	}
 
 	@Override
+	public Board createBoard(Player player) {
+		return new BukkitBoard(player);
+	}
+
+	@Override
 	public void log(Level level, String message, Throwable error) {
 		plugin.getLogger().log(level, message, error);
 	}
