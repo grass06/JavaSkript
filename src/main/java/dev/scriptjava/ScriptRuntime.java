@@ -136,7 +136,8 @@ final class ScriptRuntime {
 			code.run();
 			return true;
 		} catch (Throwable error) {
-			reporter.runtimeError(name + ".java", StackLines.scriptLine(error, loader), where, error);
+			String fileName = name + ".java";
+			reporter.runtimeError(fileName, StackLines.place(error, fileName, loader), where, error);
 			return false;
 		}
 	}

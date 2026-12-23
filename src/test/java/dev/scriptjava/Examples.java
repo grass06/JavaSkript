@@ -19,6 +19,7 @@ public final class Examples {
 	private static final Pattern PART = Pattern.compile("(?ms)^## (?<topic>.+?)$|^(?<indent> *)```(?<kind>[^\n]*)\n(?<code>.*?)^ *```$");
 	private static final Pattern EVENT = Pattern.compile("(?m)^\\| `(\\w+Event)` \\|");
 	private static final Pattern NAME = Pattern.compile("public class (\\w+) extends Script");
+	private static final Pattern SHARED = Pattern.compile("java (shared/\\w+)\\.java");
 
 	/** Code from the docs that doesn't work, and what the console says about it when it's in Hello.java. */
 	public record Mistake(String code, List<String> says) {}
@@ -59,6 +60,16 @@ public final class Examples {
 		for (String event : eventsInDocs()) events.append("on(").append(event).append(".class, event -> {});\n");
 		add(scripts, inLoad("EveryEvent", events.toString()));
 		return scripts;
+	}
+
+	/** The code that they share, by the path without ".java". */
+	public static Map<String, String> shared() throws IOException {
+		Map<String, String> files = new LinkedHashMap<>();
+		for (MatchResult part : PART.matcher(docsText()).results().toList()) {
+			Matcher file = SHARED.matcher(part.group("topic") == null ? part.group("kind") : "");
+			if (file.matches() && files.put(file.group(1), code(part)) != null) throw new IllegalStateException("There are two of " + file.group(1));
+		}
+		return files;
 	}
 
 	static List<String> eventsInDocs() throws IOException {

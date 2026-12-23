@@ -36,9 +36,11 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 			return;
 		}
 		Path scriptsFolder = getDataPath().resolve("scripts");
+		Path sharedFolder = getDataPath().resolve("shared");
 		variablesFile = getDataPath().resolve("variables.yml");
 		try {
 			if (Files.notExists(scriptsFolder)) writeExample(scriptsFolder);
+			Files.createDirectories(sharedFolder);
 			Script.vars.load(variablesFile, getLogger()::warning);
 		} catch (IOException e) {
 			getLogger().log(Level.SEVERE, "script.java can't use its folder, so it turns itself off", e);
@@ -48,7 +50,7 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 
 		Platform platform = new BukkitPlatform(this);
 		compiler = new ScriptCompiler(findClasspath());
-		scripts = new ScriptManager(scriptsFolder, compiler, platform,
+		scripts = new ScriptManager(scriptsFolder, sharedFolder, compiler, platform,
 				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader());
 		getCommand("script").setExecutor(new AdminCommand(scripts, this::saveVariables));
 		getServer().getPluginManager().registerEvents(this, this);

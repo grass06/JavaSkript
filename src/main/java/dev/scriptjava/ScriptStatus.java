@@ -8,6 +8,8 @@ record ScriptStatus(String name, State state, String detail) {
 		FAILED,
 		/** It was added after the last reload. */
 		NEW,
-		DISABLED
+		DISABLED,
+		/** It isn't a script but code that scripts use. */
+		SHARED
 	}
 }

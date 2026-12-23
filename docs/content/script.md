@@ -63,7 +63,7 @@ public class Points extends Script {
 
 <!-- search: record enum class struct object -->
 
-A script can have its own classes. A `record` is a short way to keep things together that belong together. Other scripts can use the same names for theirs.
+A script can have its own classes. A `record` is a short way to keep things together that belong together. Other scripts can use the same names for theirs. When they need the same class, it goes in the [shared code](#shared-code).
 
 ```java
 public class Arenas extends Script {
@@ -83,6 +83,72 @@ public class Arenas extends Script {
 	}
 }
 ```
+
+## shared code
+
+<!-- search: shared folder library function reuse together util helper other script -->
+
+Code for more than one script goes in the folder `plugins/script.java/shared`. This class for coins is in `shared/Coins.java`:
+
+```java shared/Coins.java
+public class Coins {
+	public static int of(Player player) {
+		return vars.getInt("coins." + player.getUniqueId());
+	}
+
+	public static void give(Player player, int amount) {
+		vars.add("coins." + player.getUniqueId(), amount);
+		send(player, "<gold>+" + amount + " coins");
+	}
+
+	public static boolean take(Player player, int price) {
+		int missing = price - of(player);
+		if (missing > 0) {
+			send(player, "<red>You need " + missing + " more coins.");
+			return false;
+		}
+		vars.add("coins." + player.getUniqueId(), -price);
+		return true;
+	}
+}
+```
+
+Now every script can use it, without an `import`. One script gives coins, and another one takes them:
+
+```java
+on(EntityDeathEvent.class, event -> {
+	Player killer = event.getEntity().getKiller();
+	if (killer != null) Coins.give(killer, 5);
+});
+```
+
+```java
+playerCommand("fly", (player, args) -> {
+	if (Coins.take(player, 100)) player.setAllowFlight(true);
+});
+```
+
+`send`, `vars` and the like work in shared code too. Events, commands, timers and menus belong to one script, so pass that one along. In a script it's called `this`.
+
+```java shared/Countdown.java
+public class Countdown {
+	public static void start(Script script, int from, Runnable end) {
+		script.repeat(from, seconds(1), i -> broadcast("<yellow>" + (from - i) + "..."));
+		script.later(seconds(from), end::run);
+	}
+}
+```
+
+```java
+command("race", (sender, args) -> {
+	Countdown.start(this, 5, () -> broadcast("<green>Go!"));
+});
+```
+
+- When you change shared code, the scripts that use it are loaded again too.
+- When it has a mistake, scripts keep using the old version.
+- A `static` field has the same value for all scripts. It starts over when the shared code changes.
+- An error in it also says which script it was: `Error in shared/Coins.java line 7, called by Kills.java line 6`.
 
 ## imports
 
@@ -129,9 +195,9 @@ The classes from these packages are there without an `import` line:
 
 And these single classes: `org.bukkit.block.data.BlockData`, `org.bukkit.event.player.PlayerRecipeBookClickEvent`, `org.bukkit.inventory.meta.Damageable`, `org.bukkit.util.Vector`, `net.kyori.adventure.bossbar.BossBar`, `java.util.Comparator` and `java.util.function.Consumer`.
 
-What a script has by itself, like `send` and `vars`, also works in the other classes of the file, because of `import static dev.scriptjava.Script.*`.
+What a script has by itself, like `send` and `vars`, also works in other classes, because of `import static dev.scriptjava.Script.*`.
 
-Import everything else like in any Java file. When your script has or imports a class with one of the names above, yours counts. With a `package` line at the top, script.java imports nothing by itself.
+Import everything else like in any Java file. When your script has or imports a class with one of the names above, yours counts. The same goes for [shared code](#shared-code). With a `package` line at the top, script.java imports nothing by itself.
 
 ```java
 import org.bukkit.block.data.Openable;

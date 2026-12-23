@@ -1,21 +1,18 @@
 package dev.scriptjava;
 
+import dev.scriptjava.ScriptBuilder.Build;
+import dev.scriptjava.ScriptBuilder.Builds;
+import dev.scriptjava.ScriptBuilder.Shared;
+import dev.scriptjava.ScriptBuilder.Version;
 import dev.scriptjava.internal.CompileError;
-import dev.scriptjava.internal.CompileResult;
 import dev.scriptjava.internal.ScriptClassLoader;
 import dev.scriptjava.internal.ScriptCompiler;
-import dev.scriptjava.internal.ScriptSource;
 import dev.scriptjava.internal.StackLines;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.lang.reflect.Modifier;
-import java.nio.charset.CharacterCodingException;
 import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileVisitOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,8 +22,6 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import javax.lang.model.SourceVersion;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
@@ -36,48 +31,52 @@ import org.bukkit.command.CommandSender;
  * Compiling a reload happens on another one.
  */
 final class ScriptManager {
-	private static final Comparator<ScriptFile> BY_NAME =
-			Comparator.comparing(ScriptFile::name, String.CASE_INSENSITIVE_ORDER).thenComparing(ScriptFile::name);
-
-	/** A compiled script. It's kept while it runs, to go back to when the next version doesn't load. */
-	private record Version(Map<String, byte[]> classes, String mainClass) {}
-
 	private record Running(Version version, ScriptRuntime runtime) {}
 
-	/** What came out of compiling a file: a version, or errors. */
-	private record Build(String name, Version version, List<CompileError> errors) {}
+	/** Why a script isn't running, or not its newest version: it has compile errors, or an error when it was loaded. */
+	private record Problem(Build build, String text) {
+		/** Whether other shared code could solve it. */
+		boolean needsShared() {
+			return build.version() == null || build.version().usesShared();
+		}
+	}
 
 	private final Path scriptsFolder;
-	private final ScriptCompiler compiler;
+	private final Path sharedFolder;
+	private final ScriptBuilder builder;
 	private final Platform platform;
 	private final ErrorReporter reporter;
-	private final ClassLoader parent;
 
 	private final Map<String, Running> running = new LinkedHashMap<>();
 	/** What went wrong the last time a script was loaded, by name. */
-	private final Map<String, String> problems = new HashMap<>();
+	private final Map<String, Problem> problems = new HashMap<>();
+	private Shared shared = Shared.NOTHING;
+	/** What went wrong the last time the shared code was compiled, or null. */
+	private String sharedProblem;
 	private boolean busy;
 
 	/** @param parent where scripts find the classes of the server and of plugins */
-	ScriptManager(Path scriptsFolder, ScriptCompiler compiler, Platform platform, ErrorReporter reporter, ClassLoader parent) {
+	ScriptManager(Path scriptsFolder, Path sharedFolder, ScriptCompiler compiler, Platform platform, ErrorReporter reporter,
+			ClassLoader parent) {
 		this.scriptsFolder = scriptsFolder;
-		this.compiler = compiler;
+		this.sharedFolder = sharedFolder;
+		this.builder = new ScriptBuilder(scriptsFolder, sharedFolder, compiler, platform, parent);
 		this.platform = platform;
 		this.reporter = reporter;
-		this.parent = parent;
 	}
 
 	/** Every script file, also the disabled ones. */
 	List<ScriptFile> scan() {
-		if (Files.notExists(scriptsFolder)) return List.of();
-		try (Stream<Path> files = Files.walk(scriptsFolder, FileVisitOption.FOLLOW_LINKS)) {
-			return files.filter(file -> file.toString().endsWith(ScriptFile.EXTENSION) && Files.isRegularFile(file))
-					.map(file -> ScriptFile.of(scriptsFolder, file))
-					.sorted(BY_NAME)
-					.toList();
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
-		}
+		return ScriptFile.in(scriptsFolder);
+	}
+
+	private List<ScriptFile> enabledFiles() {
+		return scan().stream().filter(ScriptFile::enabled).toList();
+	}
+
+	/** The files with code that scripts share. */
+	List<ScriptFile> sharedFiles() {
+		return ScriptFile.in(sharedFolder).stream().filter(ScriptFile::enabled).toList();
 	}
 
 	boolean isLoaded(String name) {
@@ -85,16 +84,22 @@ final class ScriptManager {
 	}
 
 	List<ScriptStatus> status() {
-		return known().stream().map(this::status).toList();
+		List<ScriptStatus> status = new ArrayList<>(known().stream().map(this::status).toList());
+		for (ScriptFile file : sharedFiles()) status.add(new ScriptStatus(file.name(), ScriptStatus.State.SHARED, ""));
+		if (sharedProblem != null) {
+			String old = shared == Shared.NOTHING ? "" : " (the old version is used)";
+			status.add(new ScriptStatus("shared", ScriptStatus.State.FAILED, sharedProblem + old));
+		}
+		return status;
 	}
 
 	private ScriptStatus status(ScriptFile file) {
 		String name = file.name();
 		if (!file.enabled()) return new ScriptStatus(name, ScriptStatus.State.DISABLED, "");
-		String problem = problems.get(name);
+		Problem problem = problems.get(name);
 		if (problem != null) {
 			String old = isLoaded(name) ? " (the old version is running)" : "";
-			return new ScriptStatus(name, ScriptStatus.State.FAILED, problem + old);
+			return new ScriptStatus(name, ScriptStatus.State.FAILED, problem.text() + old);
 		}
 		return new ScriptStatus(name, isLoaded(name) ? ScriptStatus.State.LOADED : ScriptStatus.State.NEW, "");
 	}
@@ -108,7 +113,7 @@ final class ScriptManager {
 				known.add(new ScriptFile(name, scriptsFolder.resolve(name + ScriptFile.EXTENSION), true));
 			}
 		}
-		known.sort(BY_NAME);
+		known.sort(ScriptFile.BY_NAME);
 		return known;
 	}
 
@@ -117,7 +122,9 @@ final class ScriptManager {
 		busy = true;
 		try {
 			long start = System.nanoTime();
-			installAll("Loaded", enabledFiles().stream().map(this::build).toList(), start, null);
+			Builds builds = builder.build(shared, true, enabledFiles(), List.of());
+			swapShared(builds, null);
+			installAll("Loaded", "", builds.scripts(), start, null);
 		} finally {
 			busy = false;
 		}
@@ -126,34 +133,35 @@ final class ScriptManager {
 	/** @param who hears how it went, null for only the console */
 	void reload(String typedName, CommandSender who) {
 		if (refuseWhenBusy(who)) return;
-		ScriptFile file = find(typedName, true, who);
-		if (file == null || unloadIfFileIsGone(file, who)) return;
-		if (!file.enabled()) {
-			tell(who, false, file.name() + " is disabled. Use /script enable " + file.name() + ".");
+		String name = withoutExtension(typedName);
+		List<ScriptFile> found = find(name, true);
+		if (found.isEmpty() && isSharedFile(name)) {
+			update("Reloaded", List.of(), who);
 			return;
 		}
-		long start = System.nanoTime();
-		buildThen(List.of(file), builds -> {
-			String problem = install(builds.getFirst(), who);
-			tell(who, problem == null, problem != null ? problem : "Reloaded " + file.name() + " in " + millisSince(start) + ".");
-		});
+		ScriptFile file = onlyOne(found, name, who);
+		if (file == null || unloadIfFileIsGone(file, who)) return;
+		if (file.enabled()) update("Reloaded", List.of(file), who);
+		else tell(who, false, file.name() + " is disabled. Use /script enable " + file.name() + ".");
 	}
 
 	void reloadAll(CommandSender who) {
 		if (refuseWhenBusy(who)) return;
 		long start = System.nanoTime();
 		List<ScriptFile> files = enabledFiles();
-		buildThen(files, builds -> {
+		buildThen(true, files, List.of(), builds -> {
 			Set<String> names = files.stream().map(ScriptFile::name).collect(Collectors.toSet());
 			List.copyOf(running.keySet()).stream().filter(name -> !names.contains(name)).forEach(this::unload);
 			problems.keySet().retainAll(names);
-			installAll("Reloaded", builds, start, who);
+			swapShared(builds, who);
+			installAll("Reloaded", "", builds.scripts(), start, who);
 		});
 	}
 
 	void enable(String typedName, CommandSender who) {
 		if (refuseWhenBusy(who)) return;
-		ScriptFile file = find(typedName, false, who);
+		String name = withoutExtension(typedName);
+		ScriptFile file = onlyOne(find(name, false), name, who);
 		if (file == null || unloadIfFileIsGone(file, who)) return;
 		if (file.enabled()) {
 			tell(who, false, file.name() + " is already enabled.");
@@ -161,18 +169,15 @@ final class ScriptManager {
 			tell(who, false, file.name() + " is in a disabled folder (" + file.disabledFolder()
 					+ "). Rename the folder to enable it.");
 		} else if (rename(file, "enable", file.shortName() + ScriptFile.EXTENSION, who)) {
-			ScriptFile renamed = new ScriptFile(
-					file.name(), file.path().resolveSibling(file.shortName() + ScriptFile.EXTENSION), true);
-			buildThen(List.of(renamed), builds -> {
-				String problem = install(builds.getFirst(), who);
-				tell(who, problem == null, problem != null ? problem : "Enabled " + file.name() + ".");
-			});
+			Path path = file.path().resolveSibling(file.shortName() + ScriptFile.EXTENSION);
+			update("Enabled", List.of(new ScriptFile(file.name(), path, true)), who);
 		}
 	}
 
 	void disable(String typedName, CommandSender who) {
 		if (refuseWhenBusy(who)) return;
-		ScriptFile file = find(typedName, true, who);
+		String name = withoutExtension(typedName);
+		ScriptFile file = onlyOne(find(name, true), name, who);
 		if (file == null || unloadIfFileIsGone(file, who)) return;
 		if (!file.enabled()) {
 			tell(who, false, file.name() + " is already disabled.");
@@ -192,26 +197,31 @@ final class ScriptManager {
 		return busy;
 	}
 
-	private List<ScriptFile> enabledFiles() {
-		return scan().stream().filter(ScriptFile::enabled).toList();
+	private static String withoutExtension(String typedName) {
+		return typedName.endsWith(ScriptFile.EXTENSION)
+				? typedName.substring(0, typedName.length() - ScriptFile.EXTENSION.length()) : typedName;
 	}
 
 	/**
-	 * Finds a script by what someone typed: its full name, or without the folder if that's clear enough. Says so when
-	 * there isn't exactly one.
+	 * Finds scripts by what someone typed: the full name, or without the folder.
 	 *
 	 * @param enabled which one to take when a file and its disabled copy have the same name
 	 */
-	private ScriptFile find(String typedName, boolean enabled, CommandSender who) {
-		String name = typedName.endsWith(ScriptFile.EXTENSION)
-				? typedName.substring(0, typedName.length() - ScriptFile.EXTENSION.length()) : typedName;
+	private List<ScriptFile> find(String name, boolean enabled) {
 		List<ScriptFile> known = known();
 		List<ScriptFile> found = matching(known, file -> file.name().equals(name));
 		if (found.isEmpty()) found = matching(known, file -> file.name().equalsIgnoreCase(name));
-		if (found.isEmpty()) found = matching(known, file -> file.shortName().equalsIgnoreCase(name));
+		if (found.isEmpty()) found = matching(known, file -> file.isCalled(name));
 		List<ScriptFile> preferred = matching(found, file -> file.enabled() == enabled);
-		if (!preferred.isEmpty()) found = preferred;
+		return preferred.isEmpty() ? found : preferred;
+	}
 
+	private static List<ScriptFile> matching(List<ScriptFile> files, Predicate<ScriptFile> filter) {
+		return files.stream().filter(filter).toList();
+	}
+
+	/** Says so when there isn't exactly one, and returns null then. */
+	private ScriptFile onlyOne(List<ScriptFile> found, String name, CommandSender who) {
 		if (found.size() == 1) return found.getFirst();
 		tell(who, false, found.isEmpty() ? "There's no script called " + name + "."
 				: name + " could mean " + found.stream().map(ScriptFile::name).collect(Collectors.joining(" or "))
@@ -219,8 +229,10 @@ final class ScriptManager {
 		return null;
 	}
 
-	private static List<ScriptFile> matching(List<ScriptFile> files, Predicate<ScriptFile> filter) {
-		return files.stream().filter(filter).toList();
+	private boolean isSharedFile(String name) {
+		boolean full = name.regionMatches(true, 0, ScriptBuilder.SHARED, 0, ScriptBuilder.SHARED.length());
+		String inFolder = full ? name.substring(ScriptBuilder.SHARED.length()) : name;
+		return sharedFiles().stream().anyMatch(file -> file.isCalled(inFolder));
 	}
 
 	private boolean unloadIfFileIsGone(ScriptFile file, CommandSender who) {
@@ -243,11 +255,50 @@ final class ScriptManager {
 		return false;
 	}
 
+	/**
+	 * Loads scripts again. When the shared code changed that goes first, and the scripts that need it come along.
+	 *
+	 * @param verb for the message, like "Reloaded"
+	 * @param files the scripts, or none when it's about the shared code itself
+	 */
+	private void update(String verb, List<ScriptFile> files, CommandSender who) {
+		long start = System.nanoTime();
+		Set<String> names = files.stream().map(ScriptFile::name).collect(Collectors.toSet());
+		List<ScriptFile> needShared = enabledFiles().stream().filter(file -> needsShared(file.name())).toList();
+		buildThen(files.isEmpty(), files, needShared, builds -> {
+			boolean newShared = swapShared(builds, who);
+			List<Build> scripts = builds.scripts().stream()
+					.filter(build -> names.contains(build.name()) || !failedTheSameWay(build)).toList();
+			if (newShared) {
+				installAll(verb, "the shared code", scripts, start, who);
+			} else if (scripts.size() == 1) {
+				String problem = install(scripts.getFirst(), who);
+				tell(who, problem == null, problem != null ? problem
+						: verb + " " + scripts.getFirst().name() + " in " + millisSince(start) + ".");
+			} else if (!scripts.isEmpty()) {
+				installAll(verb, "", scripts, start, who);
+			}
+		});
+	}
+
+	/** Whether a script has to be loaded again when the shared code is new. */
+	private boolean needsShared(String name) {
+		Running script = running.get(name);
+		Problem problem = problems.get(name);
+		return script != null && script.version().usesShared() || problem != null && problem.needsShared();
+	}
+
+	private boolean failedTheSameWay(Build build) {
+		Problem problem = problems.get(build.name());
+		return build.version() == null && problem != null && build.errors().equals(problem.build().errors());
+	}
+
 	/** Compiles without holding up the server, and goes on with the results on the main thread. */
-	private void buildThen(List<ScriptFile> files, Consumer<List<Build>> next) {
+	private void buildThen(boolean startOver, List<ScriptFile> files, List<ScriptFile> needShared, Consumer<Builds> next) {
 		busy = true;
+		Shared old = shared;
 		platform.runAsync(() -> {
-			List<Build> builds = files.stream().map(this::build).toList();
+			Builds builds = builder.build(old, startOver, files, needShared);
 			platform.runSync(() -> {
 				try {
 					next.accept(builds);
@@ -258,44 +309,28 @@ final class ScriptManager {
 		});
 	}
 
-	private Build build(ScriptFile file) {
-		String name = file.name();
-		if (!SourceVersion.isIdentifier(file.shortName()) || SourceVersion.isKeyword(file.shortName())) {
-			return failed(name, "a Java class can't have this name. Name the file after its class, like MyScript.java.");
+	/** @return whether scripts have to use new shared code from now on */
+	private boolean swapShared(Builds builds, CommandSender who) {
+		List<CompileError> errors = builds.sharedErrors();
+		if (errors.isEmpty()) {
+			sharedProblem = null;
+		} else {
+			reporter.compileErrors(errors, who);
+			sharedProblem = ErrorReporter.formatCompileError(errors.getFirst()).getFirst();
+			tell(who, false, "The shared code " + (shared == Shared.NOTHING ? "didn't load" + count(errors) + "."
+					: "didn't reload" + count(errors) + "; the old version is still used."));
 		}
-		try {
-			CompileResult result = compiler.compile(ScriptSource.of(name, Files.readString(file.path())));
-			if (!result.ok()) return new Build(name, null, result.errors());
-			List<String> scripts = scriptClasses(result.classes());
-			if (scripts.isEmpty()) return failed(name, "it has no class that extends Script.");
-			if (scripts.size() > 1) {
-				return failed(name, "it has more than one class that extends Script: " + String.join(", ", scripts) + ".");
-			}
-			return new Build(name, new Version(result.classes(), scripts.getFirst()), List.of());
-		} catch (CharacterCodingException e) {
-			return failed(name, "it isn't saved as UTF-8 text.");
-		} catch (Throwable e) {
-			// Whatever this is, the reload has to finish: otherwise nothing could be reloaded anymore.
-			platform.log(Level.SEVERE, "Couldn't compile " + name, e);
-			return failed(name, "it can't be compiled: " + e);
-		}
+		boolean isNew = shared != builds.shared();
+		shared = builds.shared();
+		return isNew;
 	}
 
-	private List<String> scriptClasses(Map<String, byte[]> classes) throws ClassNotFoundException {
-		return new ScriptClassLoader(classes, parent).topLevelClasses().stream()
-				.filter(type -> Script.class.isAssignableFrom(type) && !Modifier.isAbstract(type.getModifiers()))
-				.map(Class::getName)
-				.toList();
-	}
-
-	private static Build failed(String name, String reason) {
-		return new Build(name, null, List.of(new CompileError(0, 0, reason, "")));
-	}
-
-	private void installAll(String verb, List<Build> builds, long start, CommandSender who) {
+	/** @param also what was loaded before the scripts, may be empty */
+	private void installAll(String verb, String also, List<Build> builds, long start, CommandSender who) {
 		List<String> failed = builds.stream().filter(build -> install(build, who) != null).map(Build::name).toList();
-		int loaded = builds.size() - failed.size();
-		tell(who, failed.isEmpty(), verb + " " + Plural.of(loaded, "script") + " in " + millisSince(start) + "."
+		String scripts = Plural.of(builds.size() - failed.size(), "script");
+		String what = also.isEmpty() ? scripts : builds.isEmpty() ? also : also + " and " + scripts;
+		tell(who, failed.isEmpty(), verb + " " + what + " in " + millisSince(start) + "."
 				+ (failed.isEmpty() ? "" : " " + failed.size() + " failed: " + String.join(", ", failed) + "."));
 	}
 
@@ -308,12 +343,10 @@ final class ScriptManager {
 		String name = build.name();
 		Running old = running.get(name);
 		if (build.version() == null) {
-			String fileName = name + ScriptFile.EXTENSION;
-			reporter.compileErrors(fileName, build.errors(), who);
-			problems.put(name, ErrorReporter.formatCompileError(fileName, build.errors().getFirst()).getFirst());
-			String errors = " (" + Plural.of(build.errors().size(), "error") + ")";
-			return old == null ? name + " didn't load" + errors + "."
-					: name + " didn't reload" + errors + "; the old version is still running.";
+			reporter.compileErrors(build.errors(), who);
+			problems.put(name, new Problem(build, ErrorReporter.formatCompileError(build.errors().getFirst()).getFirst()));
+			return old == null ? name + " didn't load" + count(build.errors()) + "."
+					: name + " didn't reload" + count(build.errors()) + "; the old version is still running.";
 		}
 		unload(name);
 		String problem = start(name, build.version(), who);
@@ -321,27 +354,31 @@ final class ScriptManager {
 			problems.remove(name);
 			return null;
 		}
-		problems.put(name, problem);
+		problems.put(name, new Problem(build, problem));
 		if (old == null) return name + " failed to load.";
 		return start(name, old.version(), who) == null
 				? name + " failed to load; the old version was loaded again."
 				: name + " failed to load, and so did the old version.";
 	}
 
+	private static String count(List<CompileError> errors) {
+		return " (" + Plural.of(errors.size(), "error") + ")";
+	}
+
 	/** @return the error, or null when the script runs now */
 	private String start(String name, Version version, CommandSender who) {
 		String fileName = name + ScriptFile.EXTENSION;
 		reporter.forget(fileName);
-		ScriptClassLoader loader = new ScriptClassLoader(version.classes(), parent);
+		ScriptClassLoader loader = version.newLoader();
 		ScriptRuntime runtime = new ScriptRuntime(name, platform, reporter, loader);
 		try {
 			runtime.start(loader.loadClass(version.mainClass()).asSubclass(Script.class));
 			running.put(name, new Running(version, runtime));
 			return null;
 		} catch (Throwable error) {
-			int line = StackLines.scriptLine(error, loader);
-			reporter.loadError(fileName, line, error, who);
-			return ErrorReporter.formatError(fileName, line, "load", error);
+			String place = StackLines.place(error, fileName, loader);
+			reporter.loadError(place, error, who);
+			return ErrorReporter.formatError(place, "load", error);
 		}
 	}
 

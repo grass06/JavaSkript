@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.scriptjava.internal.CompileResult;
 import dev.scriptjava.internal.ScriptClassLoader;
 import dev.scriptjava.internal.ScriptCompiler;
-import dev.scriptjava.internal.ScriptSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -601,7 +600,7 @@ class ScriptRuntimeTest extends RunningScriptTest {
 	}
 
 	private static ScriptClassLoader compile(String name, String text) {
-		CompileResult result = COMPILER.compile(ScriptSource.of(name, text));
+		CompileResult result = COMPILER.compile(Map.of(name, text), Map.of());
 		assertTrue(result.ok(), result.errors().toString());
 		return new ScriptClassLoader(result.classes(), ScriptRuntimeTest.class.getClassLoader());
 	}

@@ -20,7 +20,7 @@ final class ErrorReporter {
 	private static final long REPEAT_AFTER_MILLIS = 10_000;
 
 	/** One runtime error. It has the type's name instead of the type, which would keep an old script in memory. */
-	private record Seen(String fileName, int line, String type) {}
+	private record Seen(String fileName, String place, String type) {}
 
 	private final Platform platform;
 	private final LongSupplier clockMillis;
@@ -32,10 +32,10 @@ final class ErrorReporter {
 	}
 
 	/** @param who also gets the errors in chat, may be null */
-	void compileErrors(String fileName, List<CompileError> errors, CommandSender who) {
+	void compileErrors(List<CompileError> errors, CommandSender who) {
 		for (CompileError error : errors.subList(0, Math.min(errors.size(), MAX_COMPILE_ERRORS))) {
-			formatCompileError(fileName, error).forEach(this::logError);
-			tell(who, Component.text(title(fileName, error), NamedTextColor.RED));
+			formatCompileError(error).forEach(this::logError);
+			tell(who, Component.text(title(error), NamedTextColor.RED));
 			if (!code(error).isEmpty()) tell(who, markedCode(error));
 		}
 		if (errors.size() > MAX_COMPILE_ERRORS) {
@@ -46,11 +46,11 @@ final class ErrorReporter {
 	}
 
 	/**
-	 * @param line where it happened in the script, or -1
+	 * @param place where it happened, like "Shop.java line 8"
 	 * @param who also gets the error in chat, may be null
 	 */
-	void loadError(String fileName, int line, Throwable error, CommandSender who) {
-		String text = formatError(fileName, line, "load", error);
+	void loadError(String place, Throwable error, CommandSender who) {
+		String text = formatError(place, "load", error);
 		platform.log(Level.SEVERE, text, error);
 		tell(who, Component.text(text, NamedTextColor.RED));
 	}
@@ -59,18 +59,19 @@ final class ErrorReporter {
 	 * Reports an error in something the script registered. The same error only shows once in a while, because an event or
 	 * timer can fail many times a second.
 	 *
-	 * @param line where it happened in the script, or -1
-	 * @param where what was running, like "PlayerJoinEvent" or "/spawn"
+	 * @param fileName the script's
+	 * @param place where it happened, like "Shop.java line 8"
+	 * @param running like "PlayerJoinEvent" or "/spawn"
 	 */
-	void runtimeError(String fileName, int line, String where, Throwable error) {
-		Seen seen = new Seen(fileName, line, unwrap(error).getClass().getName());
+	void runtimeError(String fileName, String place, String running, Throwable error) {
+		Seen seen = new Seen(fileName, place, unwrap(error).getClass().getName());
 		long now = clockMillis.getAsLong();
 		synchronized (lastShown) {
 			Long last = lastShown.get(seen);
 			if (last != null && now - last < REPEAT_AFTER_MILLIS) return;
 			lastShown.put(seen, now);
 		}
-		String text = formatError(fileName, line, where, error);
+		String text = formatError(place, running, error);
 		platform.log(Level.SEVERE, text, error);
 		platform.tellAdmins(Component.text(text, NamedTextColor.RED));
 	}
@@ -82,9 +83,9 @@ final class ErrorReporter {
 		}
 	}
 
-	static List<String> formatCompileError(String fileName, CompileError error) {
+	static List<String> formatCompileError(CompileError error) {
 		List<String> lines = new ArrayList<>();
-		lines.add(title(fileName, error));
+		lines.add(title(error));
 		String code = code(error);
 		if (!code.isEmpty()) {
 			lines.add("    " + code);
@@ -93,11 +94,11 @@ final class ErrorReporter {
 		return lines;
 	}
 
-	static String formatError(String fileName, int line, String where, Throwable error) {
+	static String formatError(String place, String running, Throwable error) {
 		Throwable shown = unwrap(error);
 		String type = shown.getClass().getSimpleName();
 		String message = shown.getMessage() == null ? "" : ": " + shown.getMessage().strip().replaceAll("\\s*\\R\\s*", " ");
-		return "Error in " + fileName + (line > 0 ? " line " + line : "") + " (" + where + "): " + type + message;
+		return "Error in " + place + " (" + running + "): " + type + message;
 	}
 
 	/** Errors in static fields arrive wrapped in one that says nothing. */
@@ -109,8 +110,8 @@ final class ErrorReporter {
 		return error;
 	}
 
-	private static String title(String fileName, CompileError error) {
-		return fileName + (error.line() > 0 ? " line " + error.line() : "") + ": " + error.message();
+	private static String title(CompileError error) {
+		return error.file() + (error.line() > 0 ? " line " + error.line() : "") + ": " + error.message();
 	}
 
 	private static String code(CompileError error) {

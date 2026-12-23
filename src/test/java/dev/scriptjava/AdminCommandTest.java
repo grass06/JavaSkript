@@ -21,6 +21,8 @@ class AdminCommandTest {
 
 	@TempDir
 	private Path folder;
+	@TempDir
+	private Path sharedFolder;
 	private final FakePlatform platform = new FakePlatform();
 	private final FakeSender steve = FakeSender.player("Steve");
 	private final List<CommandSender> saves = new ArrayList<>();
@@ -36,7 +38,7 @@ class AdminCommandTest {
 		Files.writeString(folder.resolve("my games/Parkour.java"), "class Parkour extends Script { public void load() {} }");
 		Files.createDirectories(folder.resolve("-old"));
 		Files.writeString(folder.resolve("-old/Shop.java"), "");
-		manager = new ScriptManager(folder, COMPILER, platform, new ErrorReporter(platform, () -> 0),
+		manager = new ScriptManager(folder, sharedFolder, COMPILER, platform, new ErrorReporter(platform, () -> 0),
 				getClass().getClassLoader());
 		command = new AdminCommand(manager, saves::add);
 	}
@@ -70,7 +72,7 @@ class AdminCommandTest {
 		run("disable", "good");
 		assertEquals("Disabled Good.", steve.messages().getLast());
 		run("enable", "Good");
-		assertEquals("Enabled Good.", steve.messages().getLast());
+		assertTrue(steve.messages().getLast().matches("Enabled Good in \\d+ ms\\."), steve.messages().getLast());
 		run("save");
 		assertEquals(List.of(steve.sender()), saves);
 	}
@@ -97,6 +99,18 @@ class AdminCommandTest {
 				"Disabled (2): -old/Shop, Off"), steve.messages());
 		assertEquals(NamedTextColor.GREEN, steve.received.get(0).color());
 		assertEquals(NamedTextColor.RED, steve.received.get(1).color());
+	}
+
+	@Test
+	void listsAndCompletesSharedCode() throws IOException {
+		Files.writeString(sharedFolder.resolve("Money.java"), "class Money {}");
+		Files.writeString(sharedFolder.resolve("Bank.java"), "class Bank {}");
+		manager.loadAll();
+		run("list");
+		assertEquals(List.of("Loaded (2): Good, my games/Parkour", "Shared (2): Bank, Money"), steve.messages().subList(0, 2));
+		assertEquals(List.of("shared/Money"), complete("reload", "mon"));
+		assertEquals(List.of("shared/Bank", "shared/Money"), complete("reload", "sha"));
+		assertEquals(List.of(), complete("disable", "mon"));
 	}
 
 	@Test

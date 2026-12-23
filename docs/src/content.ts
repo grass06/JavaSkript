@@ -28,7 +28,7 @@ export type Block =
 	| { type: "mistake"; code: string; says: string }
 	| { type: "comparison"; rows: { skript: string; java: string }[] }
 	| { type: "chat"; lines: string[] }
-	| { type: "file"; name: string; language: "gradle"; text: string };
+	| { type: "file"; name: string; language: "gradle" | "java"; text: string };
 
 export interface Topic {
 	group: string;
@@ -132,10 +132,13 @@ function toBlocks(tokens: Token[], name: string, link: (to: string) => string, f
 			else blocks.push({ type: "tables", tables: [table] });
 		} else if (token.type === "code") {
 			const { lang = "", text } = token as Tokens.Code;
-			if (lang === "java") {
-				const file = /public class (\w+) extends Script/.exec(text)?.[1];
+			const [, language, file] = /^(gradle|java) (\S+\.\w+)$/.exec(lang) ?? [];
+			if (file) {
+				blocks.push({ type: "file", name: file, language: language as "gradle" | "java", text });
+			} else if (lang === "java") {
+				const whole = /public class (\w+) extends Script/.exec(text)?.[1];
 				const short = name + (++examples === 1 ? "" : examples);
-				blocks.push(file ? { type: "example", name: `${file}.java`, script: text } : { type: "example", name: `${short}.java`, part: text, script: wholeScript(short, text) });
+				blocks.push(whole ? { type: "example", name: `${whole}.java`, script: text } : { type: "example", name: `${short}.java`, part: text, script: wholeScript(short, text) });
 			} else if (lang === "java wrong") {
 				const says = code(tokens[++i], "text");
 				if (says === undefined) throw fail("what does the console say about the mistake?");
@@ -147,8 +150,6 @@ function toBlocks(tokens: Token[], name: string, link: (to: string) => string, f
 				else blocks.push({ type: "comparison", rows: [{ skript: text, java }] });
 			} else if (lang === "chat") {
 				blocks.push({ type: "chat", lines: text.split("\n") });
-			} else if (lang.startsWith("gradle ")) {
-				blocks.push({ type: "file", name: lang.slice(7), language: "gradle", text });
 			} else {
 				throw fail(`the page can't show code of the kind "${lang}"`);
 			}

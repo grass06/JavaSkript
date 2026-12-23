@@ -30,6 +30,7 @@ They're in `content`. A file is a group in the list on the left, and every `##` 
 | ` ```java wrong ` and then ` ```text ` | A mistake, and what the console says about it |
 | ` ```skript ` and then ` ```java ` | The same in both, next to each other |
 | ` ```chat ` | What players see, with colors, hints and clicks |
+| ` ```java shared/Coins.java ` | Code that scripts share, for the examples below it |
 | ` ```gradle build.gradle ` | Another file, with its name |
 | `<!-- search: craft recipe -->` | More words that find this page, with the most important ones first |
 

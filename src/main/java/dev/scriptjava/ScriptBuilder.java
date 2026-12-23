@@ -1,0 +1,171 @@
+package dev.scriptjava;
+
+import dev.scriptjava.internal.CompileError;
+import dev.scriptjava.internal.CompileResult;
+import dev.scriptjava.internal.CompiledClass;
+import dev.scriptjava.internal.ScriptClassLoader;
+import dev.scriptjava.internal.ScriptCompiler;
+import java.lang.reflect.Modifier;
+import java.nio.charset.CharacterCodingException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import javax.lang.model.SourceVersion;
+
+/** Compiles scripts and the code they share. It works on any thread, and never throws. */
+final class ScriptBuilder {
+	/** What the names of shared files start with in messages. */
+	static final String SHARED = "shared/";
+	private static final Pattern UNKNOWN_CLASS = Pattern.compile("cannot find symbol: (?:class|variable) (\\w+)");
+
+	/**
+	 * The files in the shared folder, compiled. Every script that uses them gets the same classes, and with that also
+	 * what those remember.
+	 *
+	 * @param files their text by name
+	 * @param loader null when there are no files
+	 */
+	record Shared(Map<String, String> files, Map<String, CompiledClass> classes, ScriptClassLoader loader) {
+		static final Shared NOTHING = new Shared(Map.of(), Map.of(), null);
+	}
+
+	/**
+	 * A compiled script. It's kept while it runs, to go back to when the next version doesn't load.
+	 *
+	 * @param parent has the other classes it needs. An old version keeps its own, because it may not fit newer shared code
+	 */
+	record Version(Map<String, CompiledClass> classes, String mainClass, ClassLoader parent) {
+		boolean usesShared() {
+			return parent instanceof ScriptClassLoader;
+		}
+
+		ScriptClassLoader newLoader() {
+			return new ScriptClassLoader(classes, parent);
+		}
+	}
+
+	/** What came out of compiling a script: a version, or errors. */
+	record Build(String name, Version version, List<CompileError> errors) {}
+
+	/**
+	 * What came out of a reload.
+	 *
+	 * @param shared for from now on. It's still the old one when nothing changed, or when there are errors
+	 */
+	record Builds(Shared shared, List<CompileError> sharedErrors, List<Build> scripts) {}
+
+	private final Path scriptsFolder;
+	private final Path sharedFolder;
+	private final ScriptCompiler compiler;
+	private final Platform platform;
+	private final ClassLoader parent;
+
+	/** @param parent where scripts find the classes of the server and of plugins */
+	ScriptBuilder(Path scriptsFolder, Path sharedFolder, ScriptCompiler compiler, Platform platform, ClassLoader parent) {
+		this.scriptsFolder = scriptsFolder;
+		this.sharedFolder = sharedFolder;
+		this.compiler = compiler;
+		this.platform = platform;
+		this.parent = parent;
+	}
+
+	/**
+	 * @param old the shared code that's in use
+	 * @param startOver whether it has to forget what it remembers, also when its files didn't change
+	 * @param scripts what to compile
+	 * @param needShared what to compile too when there's new shared code
+	 */
+	Builds build(Shared old, boolean startOver, List<ScriptFile> scripts, List<ScriptFile> needShared) {
+		List<CompileError> errors = new ArrayList<>();
+		Shared shared = buildShared(old, startOver, errors);
+		Stream<ScriptFile> files = shared == old ? scripts.stream()
+				: Stream.concat(scripts.stream(), needShared.stream()).distinct().sorted(ScriptFile.BY_NAME);
+		return new Builds(shared, errors, files.map(file -> build(file, shared)).toList());
+	}
+
+	private Shared buildShared(Shared old, boolean startOver, List<CompileError> errors) {
+		try {
+			Map<String, String> files = new LinkedHashMap<>();
+			for (ScriptFile file : ScriptFile.in(sharedFolder)) {
+				if (!file.enabled()) continue;
+				String name = SHARED + file.name();
+				try {
+					files.put(name, Files.readString(file.path()));
+				} catch (Throwable e) {
+					errors.add(explain(name + ScriptFile.EXTENSION, e));
+				}
+			}
+			if (!errors.isEmpty() || files.equals(old.files()) && (files.isEmpty() || !startOver)) return old;
+			if (files.isEmpty()) return Shared.NOTHING;
+
+			CompileResult result = compiler.compile(files, Map.of());
+			errors.addAll(withHints(result.errors()));
+			if (!result.ok()) return old;
+			ScriptClassLoader loader = ScriptClassLoader.shared(result.classes(), parent);
+			for (String script : scriptClasses(loader)) {
+				errors.add(new CompileError(loader.fileOf(script), "this is a script, so it has to be in the scripts folder."
+						+ " A class that scripts extend has to be abstract."));
+			}
+			return errors.isEmpty() ? new Shared(files, result.classes(), loader) : old;
+		} catch (Throwable e) {
+			errors.add(explain("The shared code", e));
+			return old;
+		}
+	}
+
+	private Build build(ScriptFile file, Shared shared) {
+		String name = file.name();
+		if (!SourceVersion.isIdentifier(file.shortName()) || SourceVersion.isKeyword(file.shortName())) {
+			return failed(name, "a Java class can't have this name. Name the file after its class, like MyScript.java.");
+		}
+		try {
+			CompileResult result = compiler.compile(Map.of(name, Files.readString(file.path())), shared.classes());
+			if (!result.ok()) return new Build(name, null, withHints(result.errors()));
+			ClassLoader others = result.usesLibrary() ? shared.loader() : parent;
+			List<String> scripts = scriptClasses(new ScriptClassLoader(result.classes(), others));
+			if (scripts.isEmpty()) return failed(name, "it has no class that extends Script.");
+			if (scripts.size() > 1) {
+				return failed(name, "it has more than one class that extends Script: " + String.join(", ", scripts) + ".");
+			}
+			return new Build(name, new Version(result.classes(), scripts.getFirst(), others), List.of());
+		} catch (Throwable e) {
+			return new Build(name, null, List.of(explain(name + ScriptFile.EXTENSION, e)));
+		}
+	}
+
+	private static Build failed(String name, String reason) {
+		return new Build(name, null, List.of(new CompileError(name + ScriptFile.EXTENSION, reason)));
+	}
+
+	/** Whatever it is, the reload has to finish: otherwise nothing could be reloaded anymore. */
+	private CompileError explain(String fileName, Throwable error) {
+		if (error instanceof CharacterCodingException) return new CompileError(fileName, "it isn't saved as UTF-8 text.");
+		platform.log(Level.SEVERE, "Couldn't compile " + fileName, error);
+		return new CompileError(fileName, "it can't be compiled: " + error);
+	}
+
+	private static List<String> scriptClasses(ScriptClassLoader loader) throws ClassNotFoundException {
+		return loader.topLevelClasses().stream()
+				.filter(type -> Script.class.isAssignableFrom(type) && !Modifier.isAbstract(type.getModifiers()))
+				.map(Class::getName)
+				.toList();
+	}
+
+	/** When someone uses a script from another file, the compiler only says that it can't find it. */
+	private List<CompileError> withHints(List<CompileError> errors) {
+		List<String> scripts = errors.isEmpty() ? List.of() : ScriptFile.in(scriptsFolder).stream().map(ScriptFile::shortName).toList();
+		return errors.stream().map(error -> {
+			Matcher unknown = UNKNOWN_CLASS.matcher(error.message());
+			if (!unknown.matches() || !scripts.contains(unknown.group(1))) return error;
+			return new CompileError(error.file(), error.line(), error.column(), error.message()
+					+ ". That's a script, and other files can only use what's in the shared folder.", error.sourceLine());
+		}).toList();
+	}
+}

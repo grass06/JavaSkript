@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.scriptjava.TestClasspath;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
@@ -149,7 +151,7 @@ class ScriptCompilerTest {
 	@Test
 	void saysSoWhenTheCompilerCrashes() {
 		String deep = "(".repeat(20000) + "1" + ")".repeat(20000);
-		assertEquals(List.of(new CompileError(0, 0, "the compiler crashed on this script. The console says why.", "")),
+		assertEquals(List.of(new CompileError("Deep.java", 0, 0, "the compiler crashed on this. The console says why.", "")),
 				compile("Deep", "public class Deep { Object o = " + deep + "; }").errors());
 	}
 
@@ -159,7 +161,66 @@ class ScriptCompilerTest {
 		assertTrue(compile("Again", "public class Again {}").ok());
 	}
 
+	@Test
+	void filesCanBelongTogether() {
+		CompileResult result = compile(Map.of(
+				"shared/Money", "public class Money { static int all = Bank.VAULT; class Coin {} }",
+				"shared/city/Bank", "public class Bank { static final int VAULT = 5; Money money; } class Safe {}"), Map.of());
+		assertEquals(List.of(), result.errors());
+		assertEquals(Map.of("Money", "shared/Money.java", "Money$Coin", "shared/Money.java", "Bank", "shared/city/Bank.java",
+				"Safe", "shared/city/Bank.java"), files(result));
+	}
+
+	@Test
+	void errorsSayWhichFileTheyreIn() {
+		CompileResult result = compile(Map.of("shared/Money", "public class Money {}", "shared/Bank", "public class Bank {\n\tMony money;\n}"), Map.of());
+		assertEquals(List.of(new CompileError("shared/Bank.java", 2, 2, "cannot find symbol: class Mony", "\tMony money;")), result.errors());
+	}
+
+	@Test
+	void scriptsCanUseClassesOfAnotherCompile() {
+		Map<String, CompiledClass> money = compile("shared/Money", "public class Money { public static final int START = 100; public static int all; }").classes();
+		CompileResult uses = compile("Shop", "public class Shop { int all = Money.all; }", money);
+		assertEquals(List.of(), uses.errors());
+		assertEquals(Set.of("Shop"), uses.classes().keySet());
+		assertTrue(uses.usesLibrary());
+		// The compiler copies the number, so the class itself doesn't show that it needs the other one.
+		assertTrue(compile("Shop", "public class Shop { int start = Money.START; }", money).usesLibrary());
+		assertTrue(compile("Shop", "public class Shop { int all = Money.al; }", money).usesLibrary());
+		assertFalse(compile("Shop", "public class Shop { int all = 5; Player buyer; }", money).usesLibrary());
+	}
+
+	@Test
+	void thoseClassesCanHaveAPackage() {
+		Map<String, CompiledClass> games = compile(Map.of("shared/games/Arena", "package games; public class Arena { games.maps.Map map; }",
+				"shared/games/maps/Map", "package games.maps; public class Map {}"), Map.of()).classes();
+		assertEquals(Set.of("games.Arena", "games.maps.Map"), games.keySet());
+		CompileResult result = compile("Parkour", "import games.*;\npublic class Parkour { Arena arena; }", games);
+		assertEquals(List.of(), result.errors());
+		assertTrue(result.usesLibrary());
+	}
+
+	@Test
+	void namesOfThoseClassesWinFromTheAutoImports() {
+		Map<String, CompiledClass> own = compile(Map.of("shared/Vector", "public class Vector { public final int size = 1; }",
+				"shared/Menu", "public class Menu { public Vector of() { return new Vector(); } }"), Map.of()).classes();
+		assertEquals(Set.of("Vector", "Menu"), own.keySet());
+		assertEquals(List.of(), compile("Uses", "public class Uses { int size = new Menu().of().size + new Vector().size; }", own).errors());
+	}
+
+	private static Map<String, String> files(CompileResult result) {
+		return result.classes().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, type -> type.getValue().file()));
+	}
+
 	private static CompileResult compile(String name, String text) {
-		return COMPILER.compile(ScriptSource.of(name, text));
+		return compile(name, text, Map.of());
+	}
+
+	private static CompileResult compile(String name, String text, Map<String, CompiledClass> library) {
+		return compile(Map.of(name, text), library);
+	}
+
+	private static CompileResult compile(Map<String, String> files, Map<String, CompiledClass> library) {
+		return COMPILER.compile(files, library);
 	}
 }

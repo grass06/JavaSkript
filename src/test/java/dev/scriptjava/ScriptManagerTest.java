@@ -6,48 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.scriptjava.ScriptStatus.State;
-import dev.scriptjava.internal.ScriptCompiler;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.command.CommandSender;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-class ScriptManagerTest {
-	private static final ScriptCompiler COMPILER = new ScriptCompiler(TestClasspath.paths());
-
-	@TempDir
-	private Path folder;
-	private final FakePlatform platform = new FakePlatform();
-	private final FakeSender steve = FakeSender.player("Steve");
-	private ScriptManager manager;
-
-	@BeforeEach
-	void setUp() {
-		manager = manager(folder, getClass().getClassLoader());
-	}
-
-	private ScriptManager manager(Path folder, ClassLoader parent) {
-		return new ScriptManager(folder, COMPILER, platform, new ErrorReporter(platform, () -> 0), parent);
-	}
-
-	@AfterAll
-	static void close() {
-		COMPILER.close();
-	}
-
+class ScriptManagerTest extends ScriptFolderTest {
 	@Test
 	void scansFoldersAndDisabledFiles() throws IOException {
 		write("Welcome.java", "");
@@ -230,7 +203,7 @@ class ScriptManagerTest {
 		assertEquals("games/Shop is disabled. Use /script enable games/Shop.", steve.messages().getLast());
 
 		manager.enable("shop", steve.sender());
-		assertEquals("Enabled games/Shop.", steve.messages().getLast());
+		assertMessage("Enabled games/Shop in \\d+ ms\\.");
 		assertTrue(Files.exists(folder.resolve("games/Shop.java")) && Files.notExists(folder.resolve("games/-Shop.java")));
 		assertEquals(1, platform.listeners.size());
 		manager.enable("shop", steve.sender());
@@ -453,25 +426,5 @@ class ScriptManagerTest {
 		platform.tick(1);
 		assertEquals(List.of(), platform.tasks);
 		assertFalse(manager.isLoaded("A") || manager.isLoaded("B"));
-	}
-
-	private void write(String path, String text) throws IOException {
-		Path file = folder.resolve(path);
-		Files.createDirectories(file.getParent());
-		Files.writeString(file, text);
-	}
-
-	private void assertMessage(String pattern) {
-		String last = steve.messages().getLast();
-		assertTrue(last.matches(pattern), last);
-	}
-
-	private static String says(String name, String text) {
-		return script(name, "log(\"" + text + "\");");
-	}
-
-	/** A script whose load() starts on line 3. */
-	private static String script(String name, String load) {
-		return "public class " + name + " extends Script {\n\tpublic void load() {\n\t\t" + load + "\n\t}\n}\n";
 	}
 }

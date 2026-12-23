@@ -26,7 +26,7 @@ The `^` points at where it went wrong. In the chat that part is red. When there'
 
 <!-- search: symbol unknown typo import method class variable -->
 
-Java doesn't know that name. Look for a typo, and mind capital letters. If it's a class, it may need an [`import`](script.md#imports).
+Java doesn't know that name. Look for a typo, and mind capital letters. If it's a class, it may need an [`import`](script.md#imports). Classes of another script have to go to the [shared code](script.md#shared-code).
 
 ```java wrong
 playerCommand("hi", (player, args) -> {

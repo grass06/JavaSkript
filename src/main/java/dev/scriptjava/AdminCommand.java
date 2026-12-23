@@ -79,6 +79,7 @@ final class AdminCommand implements TabExecutor {
 			return;
 		}
 		listNames(sender, "Loaded", all, State.LOADED, NamedTextColor.GREEN);
+		listNames(sender, "Shared", all, State.SHARED, NamedTextColor.AQUA);
 		List<ScriptStatus> failed = withState(all, State.FAILED);
 		if (!failed.isEmpty()) {
 			send(sender, NamedTextColor.RED, "Failed (" + failed.size() + "):");
@@ -114,6 +115,7 @@ final class AdminCommand implements TabExecutor {
 			case "reload" -> {
 				options.add("all");
 				options.addAll(names(ScriptFile::enabled));
+				scripts.sharedFiles().forEach(file -> options.add(ScriptBuilder.SHARED + file.name()));
 			}
 			case "disable" -> options.addAll(names(ScriptFile::enabled));
 			case "enable" -> options.addAll(names(file -> !file.enabled() && file.disabledFolder() == null));

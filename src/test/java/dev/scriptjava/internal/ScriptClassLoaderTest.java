@@ -1,14 +1,15 @@
 package dev.scriptjava.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.scriptjava.TestClasspath;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -33,7 +34,7 @@ class ScriptClassLoaderTest {
 
 	@Test
 	void eachLoadHasItsOwnStatics() throws Exception {
-		Map<String, byte[]> classes = compile("Counter", """
+		Map<String, CompiledClass> classes = compile("Counter", """
 				public class Counter {
 					private static int count;
 					public static int next() { return ++count; }
@@ -50,8 +51,8 @@ class ScriptClassLoaderTest {
 	void topLevelClassesLeaveOutInnerOnes() throws Exception {
 		ScriptClassLoader loader = load("Main", "public class Main { class Inner {} Runnable r = new Runnable() { public void run() {} }; } class Helper {}");
 		assertEquals(List.of("Helper", "Main"), loader.topLevelClasses().stream().map(Class::getName).toList());
-		assertTrue(loader.owns("Main$Inner"));
-		assertFalse(loader.owns("java.lang.String"));
+		assertEquals("Main.java", loader.fileOf("Main$Inner"));
+		assertNull(loader.fileOf("java.lang.String"));
 	}
 
 	@Test
@@ -61,7 +62,7 @@ class ScriptClassLoaderTest {
 					public static void run() { Integer.parseInt("x"); }
 				}
 				""");
-		assertEquals(2, StackLines.scriptLine(errorFromRunning(loader, "Thrower"), loader));
+		assertEquals("Thrower.java line 2", StackLines.place(errorFromRunning(loader, "Thrower"), "Thrower.java", loader));
 	}
 
 	@Test
@@ -75,7 +76,7 @@ class ScriptClassLoaderTest {
 					}
 				}
 				""");
-		assertEquals(4, StackLines.scriptLine(errorFromRunning(loader, "Lambdas"), loader));
+		assertEquals("Lambdas.java line 4", StackLines.place(errorFromRunning(loader, "Lambdas"), "Lambdas.java", loader));
 	}
 
 	@Test
@@ -89,7 +90,7 @@ class ScriptClassLoaderTest {
 				""");
 		Throwable error = assertThrows(ExceptionInInitializerError.class,
 				() -> loader.loadClass("Statics").getMethod("run").invoke(null));
-		assertEquals(3, StackLines.scriptLine(error, loader));
+		assertEquals("Statics.java line 3", StackLines.place(error, "Statics.java", loader));
 	}
 
 	@Test
@@ -97,7 +98,83 @@ class ScriptClassLoaderTest {
 		ScriptClassLoader loader = load("Quiet", "public class Quiet {}");
 		RuntimeException loop = new RuntimeException("a");
 		loop.initCause(new RuntimeException("b", loop));
-		assertEquals(-1, StackLines.scriptLine(loop, loader));
+		assertEquals("Quiet.java", StackLines.place(loop, "Quiet.java", loader));
+	}
+
+	@Test
+	void errorsInSharedCodeSayWhoCalledIt() throws Exception {
+		Map<String, CompiledClass> money = compile("shared/Money", """
+				public class Money {
+					public static void pay(Runnable after) {
+						after.run();
+						throw new IllegalStateException("broke");
+					}
+				}
+				""");
+		ScriptClassLoader shared = ScriptClassLoader.shared(money, getClass().getClassLoader());
+		ScriptClassLoader shop = new ScriptClassLoader(compile("Shop", """
+				public class Shop {
+					public static void run() {
+						Money.pay(() -> {});
+					}
+				}
+				""", money), shared);
+		assertEquals("shared/Money.java line 4, called by Shop.java line 3",
+				StackLines.place(errorFromRunning(shop, "Shop"), "Shop.java", shop));
+		ScriptClassLoader bank = new ScriptClassLoader(compile("Bank", """
+				public class Bank {
+					public static void run() {
+						Money.pay(() ->
+								Integer.parseInt("x"));
+					}
+				}
+				""", money), shared);
+		assertEquals("Bank.java line 4", StackLines.place(errorFromRunning(bank, "Bank"), "Bank.java", bank));
+		// A timer that shared code started runs without a line of the script.
+		Throwable alone = assertThrows(InvocationTargetException.class,
+				() -> shared.loadClass("Money").getMethod("pay", Runnable.class).invoke(null, (Runnable) () -> {})).getCause();
+		assertEquals("shared/Money.java line 4, called by Shop.java", StackLines.place(alone, "Shop.java", shop));
+	}
+
+	/** The compiler thinks they're in the same package, but at run time each loader has its own. */
+	@Test
+	void sharedCodeDoesntHaveToSayPublic() throws Exception {
+		Map<String, CompiledClass> game = compile("shared/Game", """
+				abstract class Game {
+					static int started;
+					protected int players = 2;
+					private int secret = 5;
+					private static class Hidden { int number = 7; }
+					protected static class Score { int points; Score(int points) { this.points = points; } }
+					enum Phase { LOBBY, RUNNING; Phase next() { return values()[(ordinal() + 1) % 2]; } }
+					record Spot(int x) { static final Spot MIDDLE = new Spot(0); }
+					interface Rule { default int limit() { return 3; } }
+					abstract int start();
+					int maximum() { return 10; }
+					int run() { started++; return start() + maximum() + secret + new Hidden().number; }
+				}
+				""");
+		ScriptClassLoader shared = ScriptClassLoader.shared(game, getClass().getClassLoader());
+		Map<String, CompiledClass> parkour = compile("Parkour", """
+				public class Parkour extends Game implements Game.Rule {
+					int start() { return 1; }
+					int maximum() { return 20; }
+					public static String test() {
+						Game game = new Parkour();
+						int result = game.run();
+						String phase = switch (Phase.LOBBY.next()) { case LOBBY -> "lobby"; case RUNNING -> "running"; };
+						Supplier<Score> score = () -> new Score(4);
+						Function<Integer, Spot> spot = Spot::new;
+						return started + " " + result + " " + game.players + " " + phase + " " + score.get().points + " " + spot.apply(6).x()
+								+ Spot.MIDDLE + ((Rule) game).limit();
+					}
+				}
+				""", game);
+		for (int load = 1; load <= 2; load++) {
+			Class<?> loaded = new ScriptClassLoader(parkour, shared).loadClass("Parkour");
+			assertEquals(load + " 33 2 running 4 6Spot[x=0]3", loaded.getMethod("test").invoke(null));
+		}
+		assertTrue(Modifier.isPrivate(shared.loadClass("Game").getDeclaredField("secret").getModifiers()));
 	}
 
 	private static Throwable errorFromRunning(ScriptClassLoader loader, String className) {
@@ -109,12 +186,16 @@ class ScriptClassLoaderTest {
 		return loader(compile(name, text));
 	}
 
-	private static ScriptClassLoader loader(Map<String, byte[]> classes) {
+	private static ScriptClassLoader loader(Map<String, CompiledClass> classes) {
 		return new ScriptClassLoader(classes, ScriptClassLoaderTest.class.getClassLoader());
 	}
 
-	private static Map<String, byte[]> compile(String name, String text) {
-		CompileResult result = COMPILER.compile(ScriptSource.of(name, text));
+	private static Map<String, CompiledClass> compile(String name, String text) {
+		return compile(name, text, Map.of());
+	}
+
+	private static Map<String, CompiledClass> compile(String name, String text, Map<String, CompiledClass> library) {
+		CompileResult result = COMPILER.compile(Map.of(name, text), library);
 		assertTrue(result.ok(), result.errors().toString());
 		return result.classes();
 	}

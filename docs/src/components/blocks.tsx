@@ -28,7 +28,7 @@ function BlockView({ block }: { block: Block }): ReactElement {
 		case "mistake": return <Mistake code={block.code} says={block.says} />;
 		case "comparison": return <Comparison rows={block.rows} />;
 		case "chat": return <Chat lines={block.lines} />;
-		case "file": return <CodeBox copy={`${block.text}\n`} save={block.name} title={block.name}><CodeBlock><Highlighted code={block.text} language={block.language} /></CodeBlock></CodeBox>;
+		case "file": return <CodeBox copy={`${block.text}\n`} save={block.name.replace(/.*\//, "")} title={block.name}><CodeBlock><Highlighted code={block.text} language={block.language} /></CodeBlock></CodeBox>;
 	}
 }
 

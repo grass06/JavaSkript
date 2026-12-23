@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.scriptjava.TestClasspath;
 import dev.scriptjava.internal.CompileResult;
+import dev.scriptjava.internal.CompiledClass;
 import dev.scriptjava.internal.ScriptCompiler;
-import dev.scriptjava.internal.ScriptSource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -64,10 +64,10 @@ final class HelperPlugin {
 	private static void write(Path file, String className, String code, String ymlName, String yml) throws IOException {
 		try (ScriptCompiler compiler = new ScriptCompiler(TestClasspath.paths());
 				JarOutputStream jar = new JarOutputStream(Files.newOutputStream(file))) {
-			CompileResult result = compiler.compile(ScriptSource.of(className, code));
+			CompileResult result = compiler.compile(Map.of(className, code), Map.of());
 			assertEquals(List.of(), result.errors());
-			for (Map.Entry<String, byte[]> type : result.classes().entrySet()) {
-				add(jar, type.getKey().replace('.', '/') + ".class", type.getValue());
+			for (Map.Entry<String, CompiledClass> type : result.classes().entrySet()) {
+				add(jar, type.getKey().replace('.', '/') + ".class", type.getValue().bytes());
 			}
 			add(jar, ymlName, yml.getBytes(StandardCharsets.UTF_8));
 		}

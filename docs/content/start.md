@@ -350,7 +350,7 @@ dependencies {
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
-sourceSets.main.java.srcDirs = ['scripts']
+sourceSets.main.java.srcDirs = ['scripts', 'shared']
 ```
 
 The IDE doesn't know that script.java imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.scriptjava.Script`. It adds them while you type. script.java doesn't mind those lines.

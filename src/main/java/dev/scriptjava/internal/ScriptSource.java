@@ -73,25 +73,33 @@ public final class ScriptSource {
 	private final String text;
 	private final String[] lines;
 
-	private ScriptSource(String name, String text) {
+	private ScriptSource(String name, String text, Set<String> own) {
 		this.name = name;
 		this.text = text.startsWith("\uFEFF") ? text.substring(1) : text;
-		this.addedInFront = importsFor(this.text);
+		this.addedInFront = importsFor(this.text, own);
 		this.lines = this.text.split("\r\n|\r|\n", -1);
 	}
 
-	/** @param name the script's name: its path in the scripts folder without ".java", like "games/Parkour" */
-	public static ScriptSource of(String name, String text) {
-		return new ScriptSource(name, text);
+	/**
+	 * @param name the path without ".java", like "games/Parkour"
+	 * @param own classes the file can use without an import. They win from the usual imports
+	 */
+	public static ScriptSource of(String name, String text, Set<String> own) {
+		return new ScriptSource(name, text, own);
 	}
 
-	private static String importsFor(String text) {
-		int start = skipComments(text, 0);
+	public static boolean hasPackage(String text) {
+		return PACKAGE.matcher(text).region(skipComments(text, 0), text.length()).lookingAt();
+	}
+
+	private static String importsFor(String text, Set<String> own) {
 		// Imports have to come after a package line, so a file that has one brings its own.
-		if (PACKAGE.matcher(text).region(start, text.length()).lookingAt()) return "";
+		if (hasPackage(text)) return "";
 
 		// Java doesn't allow importing two classes with the same name, or one with a name the script uses itself.
 		Set<String> taken = TYPE.matcher(text).results().map(type -> type.group(1)).collect(Collectors.toSet());
+		taken.addAll(own);
+		int start = skipComments(text, 0);
 		Matcher statement = IMPORT.matcher(text);
 		for (int i = start; statement.region(i, text.length()).lookingAt(); i = skipComments(text, statement.end())) {
 			taken.add(statement.group(1));
@@ -122,17 +130,9 @@ public final class ScriptSource {
 		return start < 0 ? text.length() : start + what.length();
 	}
 
-	public String name() {
-		return name;
-	}
-
-	/** The name its class should have. */
-	public String className() {
-		return name.substring(name.lastIndexOf('/') + 1);
-	}
-
+	/** With its folders, like "games/Parkour.java". */
 	public String fileName() {
-		return className() + ".java";
+		return name + ".java";
 	}
 
 	public String compiledText() {

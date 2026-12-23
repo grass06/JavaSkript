@@ -90,4 +90,8 @@ test("Skript with Java after it is a comparison", () => {
 test("chat and other files", () => {
 	assert.deepEqual(blocks("```chat\n<red>Hi\n```"), [{ type: "chat", lines: ["<red>Hi"] }]);
 	assert.deepEqual(blocks("```gradle build.gradle\nplugins {}\n```"), [{ type: "file", name: "build.gradle", language: "gradle", text: "plugins {}" }]);
+	assert.deepEqual(blocks("```java shared/Coins.java\nclass Coins {}\n```\n\n```java\nlog(1);\n```"), [
+		{ type: "file", name: "shared/Coins.java", language: "java", text: "class Coins {}" },
+		{ type: "example", name: "EventsWhoDidIt.java", part: "log(1);", script: wholeScript("EventsWhoDidIt", "log(1);") },
+	]);
 });
