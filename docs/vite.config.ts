@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import { readContent } from "./src/content.ts";
 
 export default defineConfig({
-	base: "/JSkript/",
+	base: "/JavaSkript/",
 	plugins: [react(), tailwindcss(), content()],
 	build: { chunkSizeWarningLimit: 1000, license: { fileName: "licenses.txt" } },
 });

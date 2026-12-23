@@ -1,17 +1,17 @@
-name: JSkript
+name: JavaSkript
 version: '${version}'
-main: dev.jskript.JSkript
+main: dev.javaskript.JavaSkript
 api-version: '26.2'
 description: Scripts like Skript's, but written in Java.
 author: grass06
-website: https://github.com/grass06/JSkript
+website: https://github.com/grass06/JavaSkript
 commands:
-  jskript:
+  javaskript:
     description: Reload, enable, disable and list scripts.
-    usage: /jskript
+    usage: /javaskript
     aliases: [jsk]
-    permission: jskript.admin
+    permission: javaskript.admin
 permissions:
-  jskript.admin:
+  javaskript.admin:
     description: Manage scripts and see their errors.
     default: op

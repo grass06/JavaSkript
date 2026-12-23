@@ -146,7 +146,7 @@ Error in Hello.java line 5 (/double): ArrayIndexOutOfBoundsException: Index 0 ou
 
 Check `args.length` first, like in [`commands/arguments`](commands.md#arguments).
 
-Errors in a running script are in the console, and in the chat of everyone with the permission `jskript.admin`. Others only see that something went wrong with the command.
+Errors in a running script are in the console, and in the chat of everyone with the permission `javaskript.admin`. Others only see that something went wrong with the command.
 
 ## asynchronous
 

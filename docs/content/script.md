@@ -125,11 +125,11 @@ The classes from these packages are there without an `import` line:
 - `java.util.concurrent`
 - `java.util.function`
 - `java.util.stream`
-- `dev.jskript`
+- `dev.javaskript`
 
 And these single classes: `org.bukkit.block.data.BlockData`, `org.bukkit.event.player.PlayerRecipeBookClickEvent`, `org.bukkit.inventory.meta.Damageable`, `org.bukkit.util.Vector`, `net.kyori.adventure.bossbar.BossBar`, `java.util.Comparator` and `java.util.function.Consumer`.
 
-Import everything else like in any Java file. When your script has or imports a class with one of the names above, yours counts. With a `package` line at the top, JSkript imports nothing by itself.
+Import everything else like in any Java file. When your script has or imports a class with one of the names above, yours counts. With a `package` line at the top, JavaSkript imports nothing by itself.
 
 ```java
 import org.bukkit.block.data.Openable;

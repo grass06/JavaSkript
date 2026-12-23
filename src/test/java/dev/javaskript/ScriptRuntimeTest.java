@@ -1,0 +1,435 @@
+package dev.javaskript;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.javaskript.internal.CompileResult;
+import dev.javaskript.internal.ScriptClassLoader;
+import dev.javaskript.internal.ScriptCompiler;
+import dev.javaskript.internal.ScriptSource;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.Command;
+import org.bukkit.event.EventPriority;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+
+class ScriptRuntimeTest {
+	private static final ScriptCompiler COMPILER = new ScriptCompiler(TestClasspath.paths());
+
+	private final FakePlatform platform = new FakePlatform();
+	private final Variables variables = new Variables();
+	private final ErrorReporter reporter = new ErrorReporter(platform, () -> 0);
+	private final ScriptRuntime runtime = runtime(new ScriptClassLoader(Map.of(), getClass().getClassLoader()));
+	private final List<String> heard = new ArrayList<>();
+
+	/** A script whose code comes from the test. */
+	static class TestScript extends Script {
+		static Consumer<TestScript> onLoad;
+		static Runnable onUnload;
+
+		@Override
+		public void load() {
+			onLoad.accept(this);
+		}
+
+		@Override
+		public void unload() {
+			onUnload.run();
+		}
+	}
+
+	@AfterAll
+	static void close() {
+		COMPILER.close();
+	}
+
+	@Test
+	void scriptsAreOnlyCreatedByJavaSkript() throws Throwable {
+		String message = "Scripts are started by JavaSkript, not with new. Put this one in its own file in the scripts folder.";
+		assertEquals(message, assertThrows(IllegalStateException.class, TestScript::new).getMessage());
+		TestScript script = start(it -> assertEquals(message, assertThrows(IllegalStateException.class, TestScript::new).getMessage()));
+		assertSame(variables, script.vars);
+	}
+
+	@Test
+	void eventsArriveUntilTheScriptUnloads() throws Throwable {
+		start(script -> {
+			script.on(TestEvent.class, EventPriority.HIGH, event -> heard.add("second " + event.text()));
+			script.on(TestEvent.class, EventPriority.LOW, event -> heard.add("first " + event.text()));
+		});
+		platform.fire(new TestEvent("a"));
+		assertEquals(List.of("first a", "second a"), heard);
+		runtime.close();
+		platform.fire(new TestEvent("b"));
+		assertEquals(2, heard.size());
+		assertEquals(List.of(), platform.listeners);
+	}
+
+	@Test
+	void commandsRegisterAfterLoadWithTheirOptions() throws Throwable {
+		start(script -> {
+			script.command("/Spawn", (sender, args) -> heard.add(sender.getName() + String.join(",", args)))
+					.aliases("Hub", "/lobby").permission("my.spawn").description("Go home").usage("/spawn <name>");
+			script.command("other", (sender, args) -> {});
+			assertEquals(List.of(), platform.commands);
+		});
+		Command spawn = platform.command("spawn");
+		assertEquals(List.of("hub", "lobby"), spawn.getAliases());
+		assertEquals("my.spawn", spawn.getPermission());
+		assertEquals("Go home", spawn.getDescription());
+		assertEquals("/spawn <name>", spawn.getUsage());
+		assertEquals("/other", platform.command("other").getUsage());
+		assertEquals(1, platform.refreshes);
+
+		assertTrue(spawn.execute(FakeSender.console().sender(), "spawn", new String[] {"a", "b"}));
+		assertEquals(List.of("CONSOLEa,b"), heard);
+
+		runtime.close();
+		assertEquals(List.of(), platform.commands);
+		assertEquals(2, platform.refreshes);
+	}
+
+	@Test
+	void badCommandNamesAreExplained() throws Throwable {
+		start(script -> {
+			for (String name : List.of("", "/", "go home", "a\tb")) {
+				assertEquals("'" + name + "' can't be a command name. Use one word, like \"spawn\".",
+						assertThrows(IllegalArgumentException.class, () -> script.command(name, (sender, args) -> {})).getMessage());
+				assertThrows(IllegalArgumentException.class, () -> script.command("ok", (sender, args) -> {}).aliases(name));
+			}
+		});
+	}
+
+	@Test
+	void lateCommandsRegisterNextTick() throws Throwable {
+		TestScript script = start(it -> {});
+		ScriptCommand command = script.command("late", (sender, args) -> {});
+		command.description("still counts");
+		assertNull(platform.command("late"));
+		platform.tick(1);
+		assertEquals("still counts", platform.command("late").getDescription());
+		assertEquals(1, platform.refreshes);
+
+		script.command("toolate", (sender, args) -> {});
+		runtime.close();
+		platform.tick(1);
+		assertEquals(List.of(), platform.commands);
+	}
+
+	@Test
+	void playerCommandsRefuseTheConsole() throws Throwable {
+		start(script -> script.playerCommand("fly", (player, args) -> heard.add(player.getName())));
+		FakeSender console = FakeSender.console();
+		platform.command("fly").execute(console.sender(), "fly", new String[0]);
+		assertEquals(List.of("Only players can use /fly."), console.messages());
+		assertEquals(NamedTextColor.RED, console.received.getFirst().color());
+		platform.command("fly").execute(FakeSender.player("Steve").sender(), "fly", new String[0]);
+		assertEquals(List.of("Steve"), heard);
+	}
+
+	@Test
+	void permissionIsChecked() throws Throwable {
+		start(script -> script.command("heal", (sender, args) -> heard.add(sender.getName())).permission("my.heal")
+				.tabComplete((sender, args) -> List.of("secret")));
+		Command heal = platform.command("heal");
+		FakeSender steve = FakeSender.player("Steve");
+		heal.execute(steve.sender(), "heal", new String[0]);
+		assertEquals(List.of("You don't have permission to use /heal."), steve.messages());
+		assertEquals(List.of(), heal.tabComplete(steve.sender(), "heal", new String[] {""}));
+		heal.execute(FakeSender.player("Alex", "my.heal").sender(), "heal", new String[0]);
+		assertEquals(List.of("Alex"), heard);
+	}
+
+	@Test
+	void tabCompletionFollowsWhatWasTyped() throws Throwable {
+		start(script -> {
+			script.command("give", (sender, args) -> {})
+					.tabComplete((sender, args) -> args.length == 1 ? List.of("Stone", "stick", "Dirt") : null);
+			script.command("broken", (sender, args) -> {}).tabComplete((sender, args) -> List.of(args[5]));
+		});
+		FakeSender steve = FakeSender.player("Steve");
+		Command give = platform.command("give");
+		assertEquals(List.of("Stone", "stick"), give.tabComplete(steve.sender(), "give", new String[] {"ST"}));
+		assertEquals(List.of(), give.tabComplete(steve.sender(), "give", new String[] {"stone", ""}));
+		assertEquals(List.of(), platform.command("broken").tabComplete(steve.sender(), "broken", new String[] {""}));
+		assertTrue(platform.adminMessages.getFirst().startsWith("Error in Test.java (tab completion of /broken): ArrayIndexOutOfBounds"),
+				platform.adminMessages.toString());
+	}
+
+	@Test
+	void handlerErrorsNameTheScriptLine() throws Throwable {
+		ScriptClassLoader loader = compile("Test", """
+				public class Test extends Script {
+					@Override
+					public void load() {
+						command("fail", (sender, args) -> {
+							Integer.parseInt(args[0]);
+							log("got " + args[0]);
+						});
+						on(TestEvent.class, event -> {
+							throw new java.io.IOException(event.text());
+						});
+					}
+				}
+				""");
+		ScriptRuntime compiled = runtime(loader);
+		compiled.start(loader.loadClass("Test").asSubclass(Script.class));
+		Command fail = platform.command("fail");
+		fail.execute(FakeSender.console().sender(), "fail", new String[] {"x"});
+		fail.execute(FakeSender.console().sender(), "fail", new String[] {"5"});
+		platform.fire(new TestEvent("no disk"));
+		assertEquals(List.of("Error in Test.java line 5 (/fail): NumberFormatException: For input string: \"x\"",
+				"[Test] got 5", "Error in Test.java line 9 (TestEvent): IOException: no disk"), platform.logged());
+	}
+
+	@Test
+	void aFailingCommandTellsWhoUsedIt() throws Throwable {
+		start(script -> script.command("pay", (sender, args) -> Integer.parseInt(args[0])));
+		FakeSender steve = FakeSender.player("Steve");
+		Command pay = platform.command("pay");
+		pay.execute(steve.sender(), "pay", new String[] {"5"});
+		assertEquals(List.of(), steve.messages());
+		// The second time the error itself is hidden, because it just showed.
+		pay.execute(steve.sender(), "pay", new String[] {"x"});
+		pay.execute(steve.sender(), "pay", new String[] {"x"});
+		assertEquals(List.of("Something went wrong with /pay.", "Something went wrong with /pay."), steve.messages());
+		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
+		assertEquals(1, platform.adminMessages.size());
+	}
+
+	@Test
+	void timersAreCancelledOnUnload() throws Throwable {
+		start(script -> {
+			script.later(5, () -> heard.add("later"));
+			script.every(2, () -> heard.add("every"));
+		});
+		platform.tick(4);
+		assertEquals(List.of("every", "every"), heard);
+		runtime.close();
+		platform.tick(10);
+		assertEquals(2, heard.size());
+		assertEquals(List.of(), platform.tasks);
+	}
+
+	@Test
+	void everyWaitsOnePeriodFirst() throws Throwable {
+		start(script -> script.every(3, () -> heard.add("x")));
+		platform.tick(2);
+		assertEquals(0, heard.size());
+		platform.tick(1);
+		assertEquals(1, heard.size());
+		platform.tick(3);
+		assertEquals(2, heard.size());
+	}
+
+	@Test
+	void timersNeedAtLeastOneTick() throws Throwable {
+		start(script -> {
+			script.every(0, () -> heard.add("x"));
+			script.later(-5, () -> heard.add("y"));
+		});
+		assertEquals(1, platform.tasks.get(0).period);
+		assertEquals(0, platform.tasks.get(1).delay);
+	}
+
+	@Test
+	void aTimerCanStopItself() throws Throwable {
+		start(script -> script.every(1, timer -> {
+			heard.add("x");
+			if (heard.size() == 3) timer.cancel();
+		}));
+		platform.tick(10);
+		assertEquals(3, heard.size());
+	}
+
+	@Test
+	void tasksCanBeCancelled() throws Throwable {
+		List<Task> tasks = new ArrayList<>();
+		start(script -> tasks.add(script.later(1, () -> heard.add("x"))));
+		assertFalse(tasks.getFirst().isCancelled());
+		tasks.getFirst().cancel();
+		assertTrue(tasks.getFirst().isCancelled());
+		platform.tick(2);
+		assertEquals(List.of(), heard);
+	}
+
+	@Test
+	void finishedTasksAreForgotten() throws Throwable {
+		start(script -> script.later(1, () -> heard.add("x")));
+		FakePlatform.FakeTask task = platform.tasks.getFirst();
+		platform.tick(1);
+		assertEquals(List.of("x"), heard);
+		runtime.close();
+		assertFalse(task.isCancelled(), "it was already done, so nothing should still know it");
+	}
+
+	@Test
+	void asyncWorkCanComeBackUntilTheScriptUnloads() throws Throwable {
+		platform.deferAsync = true;
+		TestScript script = start(it -> it.async(() -> it.sync(() -> heard.add("back"))));
+		platform.finishAsync();
+		platform.tick(1);
+		assertEquals(List.of("back"), heard);
+
+		// Async work that's halfway when the script unloads can still call these.
+		runtime.close();
+		Task late = script.later(1, () -> heard.add("late"));
+		script.on(TestEvent.class, event -> heard.add("late"));
+		script.command("late", (sender, args) -> {});
+		assertTrue(late.isCancelled());
+		assertEquals(List.of(), platform.tasks);
+		assertEquals(List.of(), platform.listeners);
+	}
+
+	@Test
+	void aRefusedTaskDoesntStopTheCleanup() throws Throwable {
+		TestScript script = start(it -> it.on(TestEvent.class, event -> {}));
+		platform.refuseTasks = true;
+		assertThrows(IllegalStateException.class, () -> script.later(1, () -> {}));
+		runtime.close();
+		assertEquals(List.of(), platform.listeners);
+	}
+
+	@Test
+	void durations() {
+		assertEquals(7, Script.ticks(7));
+		assertEquals(20, Script.seconds(1));
+		assertEquals(10, Script.seconds(0.5));
+		assertEquals(1200, Script.minutes(1));
+	}
+
+	@Test
+	void messagesUseMiniMessage() throws Throwable {
+		FakeSender steve = FakeSender.player("Steve");
+		start(script -> {
+			script.send(steve.sender(), "<red>hi");
+			script.send(steve.sender(), "said: " + script.escape("<red>hi"));
+			assertEquals(Component.text("hi", NamedTextColor.RED), script.text("<red>hi"));
+			script.log(5);
+			assertEquals("Test", script.name());
+		});
+		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
+		assertEquals(List.of("hi", "said: <red>hi"), steve.messages());
+		assertEquals(List.of("[Test] 5"), platform.logged());
+	}
+
+	@Test
+	void unloadErrorsStillCleanUp() throws Throwable {
+		start(script -> script.on(TestEvent.class, event -> {}));
+		TestScript.onUnload = () -> {
+			assertEquals(1, platform.listeners.size());
+			throw new IllegalStateException("x");
+		};
+		runtime.close();
+		runtime.close();
+		assertEquals(List.of(), platform.listeners);
+		assertEquals(List.of("Error in Test.java (unload): IllegalStateException: x"), platform.logged());
+	}
+
+	@Test
+	void failedLoadLeavesNothingBehind() {
+		RuntimeException error = new RuntimeException("x");
+		assertSame(error, assertThrows(RuntimeException.class, () -> start(script -> {
+			script.on(TestEvent.class, event -> {});
+			script.every(1, () -> {});
+			script.command("a", (sender, args) -> {});
+			TestScript.onUnload = () -> heard.add("unload");
+			throw error;
+		})));
+		platform.tick(2);
+		assertEquals(List.of(), platform.listeners);
+		assertEquals(List.of(), platform.tasks);
+		assertEquals(List.of(), platform.commands);
+		assertEquals(List.of(), heard);
+	}
+
+	static class BrokenField extends Script {
+		{
+			on(TestEvent.class, event -> {});
+		}
+
+		final int number = Integer.parseInt("x");
+
+		@Override
+		public void load() {}
+	}
+
+	static class NeedsSomething extends Script {
+		NeedsSomething(String something) {}
+
+		@Override
+		public void load() {}
+	}
+
+	@Test
+	void constructorErrorsAreLoadErrors() {
+		assertThrows(NumberFormatException.class, () -> runtime.start(BrokenField.class));
+		assertEquals(List.of(), platform.listeners);
+	}
+
+	@Test
+	void scriptsNeedAConstructorWithoutParameters() {
+		assertEquals("NeedsSomething needs a constructor without parameters.",
+				assertThrows(IllegalStateException.class, () -> runtime.start(NeedsSomething.class)).getMessage());
+	}
+
+	@Test
+	void autoImportsCoverTheScriptApi() {
+		assertNotNull(compile("Everything", """
+				public class Everything extends Script {
+					private final Map<UUID, ItemStack> kits = new HashMap<>();
+					private Task timer;
+
+					@Override
+					public void load() {
+						on(PlayerJoinEvent.class, event -> event.getPlayer().getInventory().addItem(new ItemStack(Material.BREAD)));
+						on(BlockBreakEvent.class, EventPriority.HIGH, event -> event.setCancelled(event.getBlock().getType() == Material.BEDROCK));
+						playerCommand("up", (player, args) -> player.setVelocity(new Vector(0, 1, 0)))
+								.permission("my.up").aliases("fly").tabComplete((sender, args) -> List.of("high"));
+						timer = every(minutes(5), this::remind);
+						every(seconds(1), task -> { if (players().isEmpty()) task.cancel(); });
+						async(() -> {
+							String text = java.nio.file.Files.readString(java.nio.file.Path.of("x"));
+							sync(() -> broadcast(text));
+						});
+						long coins = vars.add("coins." + name(), 5);
+						List<String> names = vars.getList("names");
+						Location spawn = world("world").getSpawnLocation();
+						Player steve = player("Steve");
+						steve.sendMessage(Component.text("hi"));
+						console("say " + coins + names + spawn + plugin().getName());
+					}
+
+					private void remind() {
+						for (Player player : players()) send(player, "<gold>Vote!");
+					}
+				}
+				"""));
+	}
+
+	private TestScript start(Consumer<TestScript> onLoad) throws Throwable {
+		TestScript.onLoad = onLoad;
+		TestScript.onUnload = () -> {};
+		return (TestScript) runtime.start(TestScript.class);
+	}
+
+	private ScriptRuntime runtime(ScriptClassLoader loader) {
+		return new ScriptRuntime("Test", platform, variables, reporter, loader, null);
+	}
+
+	private static ScriptClassLoader compile(String name, String text) {
+		CompileResult result = COMPILER.compile(ScriptSource.of(name, text));
+		assertTrue(result.ok(), result.errors().toString());
+		return new ScriptClassLoader(result.classes(), ScriptRuntimeTest.class.getClassLoader());
+	}
+}

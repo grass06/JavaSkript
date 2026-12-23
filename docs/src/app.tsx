@@ -28,7 +28,7 @@ function Site(): ReactElement {
 	const [searching, setSearching] = useState(false);
 	const main = useRef<HTMLElement>(null);
 	const topic = topicAt(path);
-	const title = topic || path === "/" ? titleOf(topic) : "Not found - JSkript docs";
+	const title = topic || path === "/" ? titleOf(topic) : "Not found - JavaSkript docs";
 	const search = () => setSearching(true);
 
 	useEffect(() => {

@@ -16,7 +16,7 @@ test("Java", () => {
 	assert.deepEqual(colors("players.map(Player::getName)", "java"), ["function:map", "type:Player", "function:getName"]);
 });
 
-test("JSkript's own methods stand out, but not others with the same name", () => {
+test("JavaSkript's own methods stand out, but not others with the same name", () => {
 	assert.deepEqual(colors("send(player, vars.get(x))", "java"), ["own:send", "own:vars", "function:get"]);
 	assert.deepEqual(colors("list.every(x); world.x", "java"), ["function:every"]);
 	assert.deepEqual(colors("player.send(1)", "java"), ["function:send", "number:1"]);

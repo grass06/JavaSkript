@@ -8,17 +8,17 @@ Install it, write your first script and see how Java compares to Skript.
 
 You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. That's a Java with a compiler in it, for example [Eclipse Temurin](https://adoptium.net).
 
-1. Download the jar from the [latest release](https://github.com/grass06/JSkript/releases/latest) and put it in the `plugins` folder.
+1. Download the jar from the [latest release](https://github.com/grass06/JavaSkript/releases/latest) and put it in the `plugins` folder.
 2. Restart the server.
-3. Use `/jsk enable Welcome` to try the example that comes with it. It's in `plugins/JSkript/scripts/-Welcome.java`.
+3. Use `/jsk enable Welcome` to try the example that comes with it. It's in `plugins/JavaSkript/scripts/-Welcome.java`.
 
-On a Java without a compiler (a JRE), JSkript says so in the console and turns itself off.
+On a Java without a compiler (a JRE), JavaSkript says so in the console and turns itself off.
 
 ## first script
 
 <!-- search: hello reload begin tutorial -->
 
-Make the file `plugins/JSkript/scripts/Hello.java` with this in it. The class needs the same name as the file.
+Make the file `plugins/JavaSkript/scripts/Hello.java` with this in it. The class needs the same name as the file.
 
 ```java
 public class Hello extends Script {
@@ -289,7 +289,7 @@ public class Basics extends Script {
 
 <!-- search: reload enable disable list save command folder permission admin off -->
 
-You need the permission `jskript.admin` for these commands. Operators have it. `/jskript` works too.
+You need the permission `javaskript.admin` for these commands. Operators have it. `/javaskript` works too.
 
 | Command | What it does |
 |---|---|
@@ -310,7 +310,7 @@ To remove a script, delete its file and use `/jsk reload` one more time.
 
 <!-- search: ide intellij idea vscode editor gradle suggestions -->
 
-Any text editor works. An IDE like [IntelliJ IDEA](https://www.jetbrains.com/idea/) also suggests what you can type and shows mistakes right away. For that, save this as `plugins/JSkript/build.gradle` and open the `JSkript` folder in the IDE. It needs [Gradle](https://gradle.org), and most IDEs bring that along.
+Any text editor works. An IDE like [IntelliJ IDEA](https://www.jetbrains.com/idea/) also suggests what you can type and shows mistakes right away. For that, save this as `plugins/JavaSkript/build.gradle` and open the `JavaSkript` folder in the IDE. It needs [Gradle](https://gradle.org), and most IDEs bring that along.
 
 ```gradle build.gradle
 plugins {
@@ -323,11 +323,11 @@ repositories {
 
 dependencies {
 	compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
-	compileOnly fileTree('..') { include 'JSkript-*.jar' }
+	compileOnly fileTree('..') { include 'JavaSkript-*.jar' }
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDirs = ['scripts']
 ```
 
-The IDE doesn't know that JSkript imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.jskript.Script`. It adds them while you type. JSkript doesn't mind those lines.
+The IDE doesn't know that JavaSkript imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.javaskript.Script`. It adds them while you type. JavaSkript doesn't mind those lines.

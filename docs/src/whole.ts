@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 // Whether you want to see short examples as a whole script. That counts for all of them, also the next time.
 
-const KEY = "jskript.whole";
+const KEY = "javaskript.whole";
 const listeners = new Set<() => void>();
 let whole: boolean | undefined;
 

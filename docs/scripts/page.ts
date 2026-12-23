@@ -4,7 +4,7 @@ export interface Page {
 	description: string;
 }
 
-const SITE = "https://grass06.github.io/JSkript";
+const SITE = "https://grass06.github.io/JavaSkript";
 
 /** Puts a page into index.html. */
 export function fill(template: string, { path, title, description }: Page, html: string): string {
@@ -16,8 +16,8 @@ export function fill(template: string, { path, title, description }: Page, html:
 			`<meta name="description" content="${escape(description)}">`,
 			`<link rel="canonical" href="${SITE}${path}">`,
 			'<meta property="og:type" content="website">',
-			'<meta property="og:site_name" content="JSkript docs">',
-			`<meta property="og:title" content="${escape(title.replace(" - JSkript docs", ""))}">`,
+			'<meta property="og:site_name" content="JavaSkript docs">',
+			`<meta property="og:title" content="${escape(title.replace(" - JavaSkript docs", ""))}">`,
 			`<meta property="og:description" content="${escape(description)}">`,
 			`<meta property="og:url" content="${SITE}${path}">`,
 		);

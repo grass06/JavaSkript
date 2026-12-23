@@ -7,9 +7,9 @@ import { groups } from "./site.ts";
 // scripts/build.ts uses this to write every page as a file, so they're there before any script runs.
 
 export const pages: Page[] = [
-	{ path: "/", title: titleOf(undefined), description: "Scripts for your Minecraft server, written in Java. An example for everything JSkript can do." },
+	{ path: "/", title: titleOf(undefined), description: "Scripts for your Minecraft server, written in Java. An example for everything JavaSkript can do." },
 	...groups.flatMap(group => group.topics.map(topic => ({ path: topic.path, title: titleOf(topic), description: describe(topic, group) }))),
-	{ path: "/404", title: "Not found - JSkript docs", description: "" },
+	{ path: "/404", title: "Not found - JavaSkript docs", description: "" },
 ];
 
 export function render(path: string): string {

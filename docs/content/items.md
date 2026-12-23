@@ -91,7 +91,7 @@ public class Wand extends Script {
 
 <!-- search: craft crafting recipe shaped table golden apple -->
 
-Each letter stands for an ingredient, and a space is an empty place. Remove the recipe in `unload()`, because JSkript doesn't do that by itself.
+Each letter stands for an ingredient, and a space is an empty place. Remove the recipe in `unload()`, because JavaSkript doesn't do that by itself.
 
 ```java
 public class Recipes extends Script {
