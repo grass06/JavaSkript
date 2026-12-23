@@ -1,6 +1,6 @@
 # items
 
-Give items, change them, and make menus out of them.
+Give items, change them, and make menus with them.
 
 ## give and take
 
@@ -112,48 +112,33 @@ public class Recipes extends Script {
 
 ## chest menu
 
-<!-- search: gui inventory menu chest click slot icon button open -->
+<!-- search: gui inventory menu chest click slot icon button open rows shop right click -->
 
-The slots count from 0 at the top left, with 9 in a row. [`scripts/Shop.java`](scripts.md#shopjava) is a bigger one.
+`menu` makes a chest with buttons in it. Nobody can take something out of it. The slots count from 0 at the top left, with 9 in a row, and there can be 1 to 6 rows.
 
 ```java
-public class Menu extends Script {
-	private final Inventory menu = Bukkit.createInventory(null, 27, text("<dark_aqua>Menu"));
+Menu menu = menu("<dark_aqua>Menu", 3)
+		.button(11, Material.COMPASS, "<green>To the spawn", player -> {
+			player.teleport(player.getWorld().getSpawnLocation());
+		})
+		.item(13, item(Material.BOOK, "<yellow>Rules", "<gray>Be nice", "<gray>Don't cheat"))
+		.button(15, Material.BARRIER, "<red>Close", player -> player.closeInventory())
+		.fill(Material.GRAY_STAINED_GLASS_PANE); // What's still empty
 
-	@Override
-	public void load() {
-		menu.setItem(11, icon(Material.COMPASS, "<green>To the spawn"));
-		menu.setItem(15, icon(Material.BARRIER, "<red>Close"));
-
-		playerCommand("menu", (player, args) -> player.openInventory(menu));
-
-		on(InventoryClickEvent.class, event -> {
-			if (!event.getInventory().equals(menu)) return;
-			event.setCancelled(true); // Or they could take the icons
-			Player player = (Player) event.getWhoClicked();
-			Location spawn = player.getWorld().getSpawnLocation();
-
-			// Inventories can't open or close during a click, so do that a tick later
-			switch (event.getRawSlot()) {
-				case 11 -> later(ticks(1), () -> player.teleport(spawn));
-				case 15 -> later(ticks(1), () -> player.closeInventory());
-				default -> {}
-			}
-		});
-		on(InventoryDragEvent.class, event -> {
-			if (event.getInventory().equals(menu)) event.setCancelled(true);
-		});
-	}
-
-	@Override
-	public void unload() {
-		menu.close();
-	}
-
-	private ItemStack icon(Material material, String name) {
-		ItemStack icon = ItemStack.of(material);
-		icon.editMeta(meta -> meta.displayName(text("<!italic>" + name)));
-		return icon;
-	}
-}
+playerCommand("menu", (player, args) -> menu.open(player));
 ```
+
+A button can also be an item with more than a name, and its code can ask how someone clicked. Menus can change while they're open. This one is new for everyone who opens it, so everyone has their own.
+
+```java
+playerCommand("bread", (player, args) -> {
+	Menu menu = menu("<gold>Free bread", 1);
+	menu.button(4, item(Material.BREAD, "<gold>Take one", "<gray>Shift: take 16"), (user, click) -> {
+		user.give(ItemStack.of(Material.BREAD, click.isShiftClick() ? 16 : 1));
+		menu.item(4, item(Material.BARRIER, "<red>That's all"));
+	});
+	menu.open(player);
+});
+```
+
+[`scripts/Shop.java`](scripts.md#shopjava) is a bigger one.

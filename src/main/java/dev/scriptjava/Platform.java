@@ -9,6 +9,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 
 /** Everything script.java needs from the server, so that loading and reloading can be tested without one. */
 interface Platform {
@@ -44,6 +46,9 @@ interface Platform {
 
 	/** Every item, like "diamond_sword". */
 	List<String> itemNames();
+
+	/** A chest that isn't in the world. */
+	Inventory createInventory(InventoryHolder holder, int size, Component title);
 
 	/** @param error may be null */
 	void log(Level level, String message, Throwable error);

@@ -16,7 +16,7 @@ const KEYWORDS = words(`abstract boolean break byte case catch char class contin
 	final finally float for if implements import instanceof int interface long new null package private protected public
 	record return short static super switch this throw true try void while`);
 /** What every script has. */
-const OWN = words(`on command playerCommand resetCooldown later every repeat async sync ticks seconds minutes hours broadcast send text
+const OWN = words(`on command playerCommand resetCooldown later every repeat menu async sync ticks seconds minutes hours broadcast send text
 	escape world player players console item log name plugin vars`);
 
 function words(text: string): Set<string> {

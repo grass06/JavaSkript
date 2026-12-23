@@ -87,6 +87,14 @@ public abstract class Script {
 	}
 
 	/**
+	 * Makes a chest with buttons in it: {@code menu("<green>Shop", 3).button(13, Material.BREAD, "<gold>Bread", player ->
+	 * ...).open(player)}. It can have 1 to 6 rows.
+	 */
+	public Menu menu(String title, int rows) {
+		return runtime.menu(title, rows);
+	}
+
+	/**
 	 * Runs slow code, like reading files or websites, without stopping the server. Most of the Bukkit API doesn't work
 	 * there: go back with {@link #sync}.
 	 */

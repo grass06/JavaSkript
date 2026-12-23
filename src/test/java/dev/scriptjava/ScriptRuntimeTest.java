@@ -24,29 +24,8 @@ import org.bukkit.event.EventPriority;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
-class ScriptRuntimeTest {
+class ScriptRuntimeTest extends RunningScriptTest {
 	private static final ScriptCompiler COMPILER = new ScriptCompiler(TestClasspath.paths());
-
-	private final FakePlatform platform = new FakePlatform();
-	private final ErrorReporter reporter = new ErrorReporter(platform, () -> 0);
-	private final ScriptRuntime runtime = runtime(new ScriptClassLoader(Map.of(), getClass().getClassLoader()));
-	private final List<String> heard = new ArrayList<>();
-
-	/** A script whose code comes from the test. */
-	static class TestScript extends Script {
-		static Consumer<TestScript> onLoad;
-		static Runnable onUnload;
-
-		@Override
-		public void load() {
-			onLoad.accept(this);
-		}
-
-		@Override
-		public void unload() {
-			onUnload.run();
-		}
-	}
 
 	@AfterAll
 	static void close() {
@@ -619,16 +598,6 @@ class ScriptRuntimeTest {
 					}
 				}
 				"""));
-	}
-
-	private TestScript start(Consumer<TestScript> onLoad) throws Throwable {
-		TestScript.onLoad = onLoad;
-		TestScript.onUnload = () -> {};
-		return (TestScript) runtime.start(TestScript.class);
-	}
-
-	private ScriptRuntime runtime(ScriptClassLoader loader) {
-		return new ScriptRuntime("Test", platform, reporter, loader);
 	}
 
 	private static ScriptClassLoader compile(String name, String text) {

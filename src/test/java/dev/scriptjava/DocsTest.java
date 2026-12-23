@@ -23,7 +23,7 @@ class DocsTest {
 		for (String method : methods(Script.class)) {
 			if (!Pattern.compile("(?<![.\\w])" + method + "\\(").matcher(examples).find()) missing.add(method);
 		}
-		for (Class<?> type : List.of(ScriptCommand.class, Task.class)) {
+		for (Class<?> type : List.of(ScriptCommand.class, Task.class, Menu.class)) {
 			for (String method : methods(type)) if (!examples.contains("." + method + "(")) missing.add(method);
 		}
 		for (String method : methods(Variables.class)) if (!examples.contains("vars." + method + "(")) missing.add("vars." + method);

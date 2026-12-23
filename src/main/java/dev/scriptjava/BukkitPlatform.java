@@ -14,6 +14,8 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -131,6 +133,11 @@ final class BukkitPlatform implements Platform {
 	@Override
 	public List<String> itemNames() {
 		return itemNames;
+	}
+
+	@Override
+	public Inventory createInventory(InventoryHolder holder, int size, Component title) {
+		return Bukkit.createInventory(holder, size, title);
 	}
 
 	@Override

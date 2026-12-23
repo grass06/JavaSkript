@@ -13,6 +13,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 
 /** A server that only exists in memory: it remembers what was registered and has its own clock. */
 final class FakePlatform implements Platform {
@@ -170,6 +172,11 @@ final class FakePlatform implements Platform {
 	@Override
 	public List<String> itemNames() {
 		return List.copyOf(items);
+	}
+
+	@Override
+	public Inventory createInventory(InventoryHolder holder, int size, Component title) {
+		return new FakeInventory(holder, size, title).inventory();
 	}
 
 	@Override

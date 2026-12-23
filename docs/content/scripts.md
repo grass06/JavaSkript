@@ -325,35 +325,16 @@ public class Shop extends Script {
 			new Offer(Material.TORCH, 32, 10),
 			new Offer(Material.DIAMOND, 1, 250));
 
-	private final Inventory menu = Bukkit.createInventory(null, 9, text("<dark_green>Shop"));
-
 	@Override
 	public void load() {
+		Menu shop = menu("<dark_green>Shop", 1);
 		for (int slot = 0; slot < offers.size(); slot++) {
 			Offer offer = offers.get(slot);
-			ItemStack icon = ItemStack.of(offer.item(), offer.amount());
-			Component price = text("<!italic><gray>Costs <gold>$" + offer.price());
-			icon.editMeta(meta -> meta.lore(List.of(price)));
-			menu.setItem(slot, icon);
+			ItemStack icon = item(offer.item(), "<gold>$" + offer.price(), "<gray>Click to buy it");
+			icon.setAmount(offer.amount());
+			shop.button(slot, icon, player -> buy(player, offer));
 		}
-
-		playerCommand("shop", (player, args) -> player.openInventory(menu));
-
-		on(InventoryClickEvent.class, event -> {
-			if (!event.getInventory().equals(menu)) return;
-			event.setCancelled(true);
-			int slot = event.getRawSlot();
-			if (event.getClick() != ClickType.LEFT || slot < 0 || slot >= offers.size()) return;
-			buy((Player) event.getWhoClicked(), offers.get(slot));
-		});
-		on(InventoryDragEvent.class, event -> {
-			if (event.getInventory().equals(menu)) event.setCancelled(true);
-		});
-	}
-
-	@Override
-	public void unload() {
-		menu.close();
+		playerCommand("shop", (player, args) -> shop.open(player));
 	}
 
 	private void buy(Player player, Offer offer) {

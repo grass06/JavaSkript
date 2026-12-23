@@ -24,6 +24,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 
 /** Runs one version of a script, and takes away everything it registered when that version has to go. */
 final class ScriptRuntime {
@@ -40,6 +42,7 @@ final class ScriptRuntime {
 	private final Queue<ScriptCommand> newCommands = new ConcurrentLinkedQueue<>();
 	/** The ones that still have to run. Scripts can also start and stop them from async code, so hold its lock. */
 	private final Set<RunningTask> tasks = new HashSet<>();
+	private boolean hasMenus;
 	/** Null until its load() is done. */
 	private volatile Script script;
 	private volatile boolean closed;
@@ -105,12 +108,21 @@ final class ScriptRuntime {
 			closed = true;
 			List.copyOf(tasks).forEach(Task::cancel);
 		}
+		if (hasMenus) {
+			for (Player player : platform.players()) {
+				if (Menu.of(player.getOpenInventory().getTopInventory(), this) != null) player.closeInventory();
+			}
+		}
 		platform.stopListening(listener);
 		if (commands.isEmpty()) return;
 		// The other way around, so that a name that was taken twice goes back to its first owner.
 		commands.reversed().forEach(platform::unregisterCommand);
 		commands.clear();
 		platform.refreshCommands();
+	}
+
+	boolean isRunning() {
+		return !closed;
 	}
 
 	/** @return whether the code ran without an error */
@@ -173,6 +185,22 @@ final class ScriptRuntime {
 		}));
 		if (times <= 0) repeating.cancel();
 		return repeating;
+	}
+
+	Menu menu(String title, int rows) {
+		if (!hasMenus) {
+			hasMenus = true;
+			listen(InventoryClickEvent.class, EventPriority.LOWEST, event -> {
+				Menu menu = Menu.of(event.getInventory(), this);
+				if (menu == null) return;
+				event.setCancelled(true);
+				menu.clicked((Player) event.getWhoClicked(), event.getRawSlot(), event.getClick());
+			});
+			listen(InventoryDragEvent.class, EventPriority.LOWEST, event -> {
+				if (Menu.of(event.getInventory(), this) != null) event.setCancelled(true);
+			});
+		}
+		return new Menu(this, platform, title, rows);
 	}
 
 	Task async(TaskCallback code) {
