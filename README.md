@@ -1,6 +1,6 @@
-# JavaSkript
+# script.java
 
-Scripts like Skript's, but written in Java. Put a `.java` file in a folder, use `/jsk reload`, and it runs. You don't
+Scripts like Skript's, but written in Java. Put a `.java` file in a folder, use `/script reload`, and it runs. You don't
 have to build anything or restart the server.
 
 ```java
@@ -22,22 +22,22 @@ public class Welcome extends Script {
 - **Errors tell you where.** You see the file and the line in the console and in the chat.
 - **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart.
 
-**[The docs](https://grass06.github.io/JavaSkript/)** have an example for everything it can do, and show how the things
+**[The docs](https://grass06.github.io/script.java/)** have an example for everything it can do, and show how the things
 you know from Skript look in Java.
 
 ## Install
 
 You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. On a
-Java without a compiler (a JRE), JavaSkript says so in the console and turns itself off.
+Java without a compiler (a JRE), script.java says so in the console and turns itself off.
 
-1. Download the jar from the [latest release](https://github.com/grass06/JavaSkript/releases/latest) and put it in the
+1. Download the jar from the [latest release](https://github.com/grass06/script.java/releases/latest) and put it in the
    `plugins` folder.
 2. Restart the server.
-3. Use `/jsk enable Welcome` to try the example. It's in `plugins/JavaSkript/scripts/-Welcome.java`.
+3. Use `/script enable Welcome` to try the example. It's in `plugins/script.java/scripts/-Welcome.java`.
 
 ## Your first script
 
-1. Make the file `plugins/JavaSkript/scripts/Hello.java`. The class needs the same name as the file:
+1. Make the file `plugins/script.java/scripts/Hello.java`. The class needs the same name as the file:
 
    ```java
    public class Hello extends Script {
@@ -48,23 +48,23 @@ Java without a compiler (a JRE), JavaSkript says so in the console and turns its
    }
    ```
 
-2. Use `/jsk reload Hello`, and then `/hello`.
-3. Change something, and use `/jsk reload Hello` again.
+2. Use `/script reload Hello`, and then `/hello`.
+3. Change something, and use `/script reload Hello` again.
 
 The usual Bukkit, Paper and Java classes are imported for you. Others need an `import` line, like in any Java file.
 
 ## Commands
 
-You need the permission `javaskript.admin` for these. Operators have it. `/javaskript` works too.
+You need the permission `script.admin` for these. Operators have it. `/sj` works too.
 
 | Command | What it does |
 |---|---|
-| `/jsk reload <script>` | Loads a new script, or loads a script again after you changed it |
-| `/jsk reload all` | Does that for every script |
-| `/jsk enable <script>` | Turns a disabled script on |
-| `/jsk disable <script>` | Turns a script off |
-| `/jsk list` | Shows which scripts run, which have an error and which are off |
-| `/jsk save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
+| `/script reload <script>` | Loads a new script, or loads a script again after you changed it |
+| `/script reload all` | Does that for every script |
+| `/script enable <script>` | Turns a disabled script on |
+| `/script disable <script>` | Turns a script off |
+| `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 
 A script is off when its name, or the name of its folder, starts with `-`.
 
@@ -72,7 +72,7 @@ A script is off when its name, or the name of its folder, starts with `-`.
 
 - A script can do everything the server can. Only use scripts you trust.
 - A reload starts a script from zero, so its fields are empty again. Keep what has to stay in `vars`.
-- Use JavaSkript's own `on`, `command`, `later`, `every` and `async`. What you register directly with Bukkit doesn't go
+- Use script.java's own `on`, `command`, `later`, `every` and `async`. What you register directly with Bukkit doesn't go
   away on a reload.
 
 ## Build it yourself

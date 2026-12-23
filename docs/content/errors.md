@@ -6,7 +6,7 @@ What the most common errors mean, and how to fix them.
 
 <!-- search: compile error line problem broken doesn't work syntax expected -->
 
-When a script has a mistake, `/jsk reload` says in which file and line it is, in your chat and in the console. The old version of the script keeps running until you fix it.
+When a script has a mistake, `/script reload` says in which file and line it is, in your chat and in the console. The old version of the script keeps running until you fix it.
 
 ```java wrong
 playerCommand("hi", (player, args) -> {
@@ -146,7 +146,7 @@ Error in Hello.java line 5 (/double): ArrayIndexOutOfBoundsException: Index 0 ou
 
 Check `args.length` first, like in [`commands/arguments`](commands.md#arguments).
 
-Errors in a running script are in the console, and in the chat of everyone with the permission `javaskript.admin`. Others only see that something went wrong with the command.
+Errors in a running script are in the console, and in the chat of everyone with the permission `script.admin`. Others only see that something went wrong with the command.
 
 ## asynchronous
 

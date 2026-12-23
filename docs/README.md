@@ -1,6 +1,6 @@
 # The docs
 
-This is what's at https://grass06.github.io/JavaSkript/. It's made with React, and what moves on it comes from
+This is what's at https://grass06.github.io/script.java/. It's made with React, and what moves on it comes from
 [coss ui](https://coss.com/ui).
 
 ## Change them

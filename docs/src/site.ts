@@ -7,7 +7,7 @@ export const topics = groups.flatMap(group => group.topics);
 export const examples = topics.flatMap(topic => topic.blocks).reduce((sum, block) => sum + (block.type === "example" ? 1 : block.type === "comparison" ? block.rows.length : 0), 0);
 export const search = createSearch(groups);
 
-export const GITHUB = "https://github.com/grass06/JavaSkript";
+export const GITHUB = "https://github.com/grass06/script.java";
 export const DOWNLOAD = `${GITHUB}/releases/latest`;
 
 const paths = new Map(topics.map(topic => [topic.path, topic]));

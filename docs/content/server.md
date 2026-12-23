@@ -35,7 +35,7 @@ on(ServerListPingEvent.class, event -> {
 
 <!-- search: namespacedkey plugin javaplugin listener scheduler chunk ticket hide -->
 
-Some of Bukkit's methods want to know which plugin is asking. Give them `plugin()`. Clean up in `unload()` what you do that way, because JavaSkript doesn't know about it.
+Some of Bukkit's methods want to know which plugin is asking. Give them `plugin()`. Clean up in `unload()` what you do that way, because script.java doesn't know about it.
 
 ```java
 public class KeepLoaded extends Script {

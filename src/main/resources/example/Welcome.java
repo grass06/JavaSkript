@@ -1,6 +1,6 @@
 /*
- * An example. Turn it on with /jsk enable Welcome.
- * Then change something here, and use /jsk reload Welcome to see it.
+ * An example. Turn it on with /script enable Welcome.
+ * Then change something here, and use /script reload Welcome to see it.
  */
 public class Welcome extends Script {
 	@Override

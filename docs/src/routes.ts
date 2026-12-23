@@ -1,14 +1,14 @@
 import type { Group, Topic } from "./content.ts";
 import { plain } from "./search.ts";
 
-/** "/JavaSkript/scripts/Homes.html" becomes "/scripts/homes", and the first page is "/". */
+/** "/script.java/scripts/Homes.html" becomes "/scripts/homes", and the first page is "/". */
 export function pathIn(address: string, base: string): string {
 	const path = address.slice(base.length - 1).toLowerCase().replace(/\/+$/, "").replace(/\.(html|java)$/, "");
 	return path === "" || path === "/index" ? "/" : path;
 }
 
 export function titleOf(topic: Topic | undefined): string {
-	return topic ? `${topic.group}/${topic.name} - JavaSkript docs` : "JavaSkript docs";
+	return topic ? `${topic.group}/${topic.name} - script.java docs` : "script.java docs";
 }
 
 /** A line about a topic, for search engines and when someone shares a link. */

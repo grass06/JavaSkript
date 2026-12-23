@@ -8,17 +8,17 @@ Install it, write your first script and see how Java compares to Skript.
 
 You need a [Paper](https://papermc.io) server, version 26.2 or newer. It has to run on a JDK, version 25 or newer. That's a Java with a compiler in it, for example [Eclipse Temurin](https://adoptium.net).
 
-1. Download the jar from the [latest release](https://github.com/grass06/JavaSkript/releases/latest) and put it in the `plugins` folder.
+1. Download the jar from the [latest release](https://github.com/grass06/script.java/releases/latest) and put it in the `plugins` folder.
 2. Restart the server.
-3. Use `/jsk enable Welcome` to try the example that comes with it. It's in `plugins/JavaSkript/scripts/-Welcome.java`.
+3. Use `/script enable Welcome` to try the example that comes with it. It's in `plugins/script.java/scripts/-Welcome.java`.
 
-On a Java without a compiler (a JRE), JavaSkript says so in the console and turns itself off.
+On a Java without a compiler (a JRE), script.java says so in the console and turns itself off.
 
 ## first script
 
 <!-- search: hello reload begin tutorial -->
 
-Make the file `plugins/JavaSkript/scripts/Hello.java` with this in it. The class needs the same name as the file.
+Make the file `plugins/script.java/scripts/Hello.java` with this in it. The class needs the same name as the file.
 
 ```java
 public class Hello extends Script {
@@ -29,7 +29,7 @@ public class Hello extends Script {
 }
 ```
 
-Use `/jsk reload Hello`, and then `/hello`. Change something and use `/jsk reload Hello` again: the old version is gone and the new one runs.
+Use `/script reload Hello`, and then `/hello`. Change something and use `/script reload Hello` again: the old version is gone and the new one runs.
 
 `load()` runs when the script loads. In there you say which events, commands and timers it has. **The short examples go in there.** Choose "whole script" above one to get the complete file. The ones with a file name are complete already.
 
@@ -285,32 +285,32 @@ public class Basics extends Script {
 }
 ```
 
-## jsk
+## manage scripts
 
 <!-- search: reload enable disable list save command folder permission admin off -->
 
-You need the permission `javaskript.admin` for these commands. Operators have it. `/javaskript` works too.
+You need the permission `script.admin` for these commands. Operators have it. `/sj` works too.
 
 | Command | What it does |
 |---|---|
-| `/jsk reload <script>` | Loads a new script, or loads a script again after you changed it |
-| `/jsk reload all` | Does that for every script |
-| `/jsk enable <script>` | Turns a disabled script on |
-| `/jsk disable <script>` | Turns a script off |
-| `/jsk list` | Shows which scripts run, which have an error and which are off |
-| `/jsk save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
+| `/script reload <script>` | Loads a new script, or loads a script again after you changed it |
+| `/script reload all` | Does that for every script |
+| `/script enable <script>` | Turns a disabled script on |
+| `/script disable <script>` | Turns a script off |
+| `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 
 A script is off when its name, or the name of its folder, starts with `-`. Disabling a script puts that in front of its name.
 
-Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/jsk reload parkour` is enough when there's only one with that name.
+Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/script reload parkour` is enough when there's only one with that name.
 
-To remove a script, delete its file and use `/jsk reload` one more time.
+To remove a script, delete its file and use `/script reload` one more time.
 
 ## autocomplete
 
 <!-- search: ide intellij idea vscode editor gradle suggestions -->
 
-Any text editor works. An IDE like [IntelliJ IDEA](https://www.jetbrains.com/idea/) also suggests what you can type and shows mistakes right away. For that, save this as `plugins/JavaSkript/build.gradle` and open the `JavaSkript` folder in the IDE. It needs [Gradle](https://gradle.org), and most IDEs bring that along.
+Any text editor works. An IDE like [IntelliJ IDEA](https://www.jetbrains.com/idea/) also suggests what you can type and shows mistakes right away. For that, save this as `plugins/script.java/build.gradle` and open the `script.java` folder in the IDE. It needs [Gradle](https://gradle.org), and most IDEs bring that along.
 
 ```gradle build.gradle
 plugins {
@@ -323,11 +323,11 @@ repositories {
 
 dependencies {
 	compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
-	compileOnly fileTree('..') { include 'JavaSkript-*.jar' }
+	compileOnly fileTree('..') { include 'script.java-*.jar' }
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 sourceSets.main.java.srcDirs = ['scripts']
 ```
 
-The IDE doesn't know that JavaSkript imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.javaskript.Script`. It adds them while you type. JavaSkript doesn't mind those lines.
+The IDE doesn't know that script.java imports the usual classes by itself, so it wants an `import` line for each of them, also for `dev.scriptjava.Script`. It adds them while you type. script.java doesn't mind those lines.

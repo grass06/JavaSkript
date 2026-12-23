@@ -51,9 +51,9 @@ const SHOWN = Object.entries({
 export function HomePage(): ReactElement {
 	return (
 		<>
-			<h1 className="text-xl text-accent max-[342px]:text-lg">JavaSkript</h1>
+			<h1 className="text-xl text-accent max-[342px]:text-lg">script.java</h1>
 			<p className="my-3 max-w-220">
-				Scripts for your Minecraft server, written in Java. Put a <Code text=".java" /> file in a folder, use <Code text="/jsk reload" />, and it runs. You don't have to build anything or restart the server.
+				Scripts for your Minecraft server, written in Java. Put a <Code text=".java" /> file in a folder, use <Code text="/script reload" />, and it runs. You don't have to build anything or restart the server.
 			</p>
 			<p className="my-3 max-w-220">
 				There's an example here for everything it can do. Do you know Skript? Then see <TextLink to="/start/from-skript">how it looks in Java</TextLink>.
@@ -117,7 +117,7 @@ export function Footer({ topic }: { topic: Topic | undefined }): ReactElement {
 	return (
 		<footer className="mt-16 border-t pt-3 text-muted *:my-3 *:max-w-220">
 			{topic && <p>Is something wrong or missing? <TextLink to={`${GITHUB}/edit/main/docs/content/${topic.group}.md`}>Change this page</TextLink> on GitHub.</p>}
-			<p>JavaSkript is made by <TextLink to="https://github.com/grass06">grass06</TextLink>. It isn't an official Minecraft product, and it's not approved by or connected with Mojang or Microsoft.</p>
+			<p>script.java is made by <TextLink to="https://github.com/grass06">grass06</TextLink>. It isn't an official Minecraft product, and it's not approved by or connected with Mojang or Microsoft.</p>
 			<p>
 				The font is <TextLink to="https://github.com/IdreesInc/Minecraft-Font">Minecraft by Idrees Hassan</TextLink>, under the <TextLink to={`${import.meta.env.BASE_URL}fonts/LICENSE.txt`}>SIL Open Font License</TextLink>. It's changed a little here, so the letters stay sharp. Things on this page move thanks to <TextLink to="https://coss.com/ui">coss ui</TextLink> and <TextLink to="https://base-ui.com">Base UI</TextLink>, and these are <TextLink to={`${import.meta.env.BASE_URL}licenses.txt`}>all licenses</TextLink>.
 			</p>

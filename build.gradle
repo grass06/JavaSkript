@@ -2,8 +2,8 @@ plugins {
 	id 'java'
 }
 
-group = 'dev.javaskript'
-version = '1.1.0'
+group = 'dev.scriptjava'
+version = '1.2.0'
 
 repositories {
 	mavenCentral()
@@ -46,7 +46,7 @@ processResources {
 }
 
 jar {
-	archiveBaseName = 'JavaSkript'
+	archiveBaseName = 'script.java'
 	manifest {
 		// Tells Paper the plugin needs no remapping.
 		attributes 'paperweight-mappings-namespace': 'mojang'
@@ -57,7 +57,7 @@ jar {
 tasks.withType(Test).configureEach {
 	def testClasspath = sourceSets.test.runtimeClasspath
 	doFirst {
-		systemProperty 'javaskript.testClasspath', testClasspath.asPath
+		systemProperty 'scriptjava.testClasspath', testClasspath.asPath
 	}
 }
 
@@ -76,8 +76,8 @@ tasks.register('e2eTest', Test) {
 		includeTags 'e2e'
 	}
 	dependsOn tasks.named('jar')
-	systemProperty 'javaskript.jar', tasks.named('jar').get().archiveFile.get().asFile.path
-	systemProperty 'javaskript.paper', providers.gradleProperty('paper').getOrElse('26.3')
+	systemProperty 'scriptjava.jar', tasks.named('jar').get().archiveFile.get().asFile.path
+	systemProperty 'scriptjava.paper', providers.gradleProperty('paper').getOrElse('26.3')
 	// The server's version can change without anything here changing.
 	outputs.upToDateWhen { false }
 }

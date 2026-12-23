@@ -219,7 +219,7 @@ command("winner", (sender, args) -> {
 });
 ```
 
-If you forget that, JavaSkript says it:
+If you forget that, script.java says it:
 
 ```java wrong
 command("winner", (sender, args) -> vars.set("winner", UUID.randomUUID()));
