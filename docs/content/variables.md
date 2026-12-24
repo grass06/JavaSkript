@@ -29,7 +29,7 @@ playerCommand("nick", "[name]", (player, args) -> {
 });
 ```
 
-They're saved with the player's id behind the name. So `vars.of(player).get("nick")` is the same as `vars.get("nick." + player.getUniqueId())`, and `vars.delete("nick")` takes everyone's nickname away.
+They're saved with the player's id behind the name. So `vars.of(player).get("nick")` is the same as `vars.get("nick." + player.getUniqueId())`, and `vars.delete("nick")` takes everyone's nickname away. If the name has [dots](#levels), the id goes behind the first part: `notes.shopping` is saved as `notes.<id>.shopping`.
 
 ## numbers
 
