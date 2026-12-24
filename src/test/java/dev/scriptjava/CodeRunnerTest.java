@@ -112,7 +112,7 @@ class CodeRunnerTest extends ScriptFolderTest {
 		run("every(1, () -> log(\"tick\")); command(\"typed\", (sender, args) -> log(\"used\")); on(TestEvent.class, event -> log(\"heard\"));");
 		platform.tick(1);
 		platform.fire(new TestEvent(""));
-		platform.command("typed").execute(steve.sender(), "typed", new String[0]);
+		platform.type("typed", steve);
 		assertEquals(List.of("[run] tick", "[run] heard", "[run] used"), platform.logged());
 		run("1");
 		assertNothingRuns();

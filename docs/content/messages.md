@@ -15,8 +15,8 @@ playerCommand("rules", (player, args) -> {
 	send(player, "<gray>2. Don't cheat");
 });
 
-command("news <message...>", (sender, args) -> {
-	broadcast("<gold>[News] <white>" + escape(args[0]));
+command("news", "<message...>", (sender, args) -> {
+	broadcast("<gold>[News] <white>" + escape(args.text("message")));
 }).permission("my.news");
 ```
 
@@ -110,11 +110,44 @@ playerCommand("links", (player, args) -> {
 
 <!-- search: escape input safe tags inject -->
 
-Put `escape` around text that a player wrote. Without it they could use tags too, and send clickable links in your messages.
+Put `escape` around text that a player wrote. Without it they could use tags and [placeholders](#placeholders) too, and send clickable links in your messages.
 
 ```java
-playerCommand("shout <message...>", (player, args) -> {
-	broadcast("<red>" + player.getName() + " shouts: <white>" + escape(args[0]));
+playerCommand("shout", "<message...>", (player, args) -> {
+	broadcast("<red>" + player.getName() + " shouts: <white>" + escape(args.text("message")));
+});
+```
+
+## placeholders
+
+<!-- search: placeholderapi papi percent %player_name% luckperms prefix vault tab own expansion other plugins -->
+
+With the plugin [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) you can use what other plugins know, like `%player_name%` or `%luckperms_prefix%`. `send`, `broadcast` and `sidebar` fill them in by themselves, for everyone who sees it their own. For other text there's `placeholders`.
+
+```java
+playerCommand("whoami", (player, args) -> {
+	send(player, "<gray>You're <white>%player_name%<gray> with %player_ping% ms");
+	player.sendActionBar(text(placeholders(player, "<gray>Level %player_level%")));
+});
+
+// Everyone sees the prefix of the player who joined, not their own
+on(PlayerJoinEvent.class, event -> {
+	broadcast(placeholders(event.getPlayer(), "%luckperms_prefix%%player_name% <gray>joined"));
+});
+```
+
+Most of them have to be downloaded once, for example with `/papi ecloud download Player` and then `/papi reload`. One that nobody knows stays as you typed it.
+
+`placeholder` makes your own. This one is `%script_coins%`, and other plugins can use it too, like in a tab list or a hologram. In scripts your own ones also work without PlaceholderAPI.
+
+```java
+placeholder("coins", player -> vars.of(player).getInt("coins"));
+placeholder("online", () -> players().size());
+
+every(seconds(1), () -> {
+	for (Player player : players()) {
+		sidebar(player, "<gold>My server", "Coins: %script_coins%", "Online: %script_online%");
+	}
 });
 ```
 

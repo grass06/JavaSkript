@@ -50,12 +50,25 @@ public abstract class Script {
 	 * code only runs when that's right: {@code command("give <player> <item> [amount]", (sender, args) -> ...)}.
 	 */
 	public ScriptCommand command(String name, CommandCallback code) {
-		return runtime.command(name, code);
+		return runtime.add(ScriptCommand.withWords(name, code));
+	}
+
+	/**
+	 * Makes a command and gives its code the arguments by their names: {@code command("launch", "<targets> <speed:vector>",
+	 * (sender, args) -> ... args.entities("targets") ... args.vector("speed") ...)}.
+	 */
+	public ScriptCommand command(String name, String arguments, ArgsCallback code) {
+		return runtime.add(ScriptCommand.withArgs(name, arguments, code));
 	}
 
 	/** Makes a command that only players can use: {@code playerCommand("pay <player> <amount>", (player, args) -> ...)}. */
 	public ScriptCommand playerCommand(String name, PlayerCommandCallback code) {
-		return runtime.playerCommand(name, code);
+		return runtime.add(ScriptCommand.withWords(name, code));
+	}
+
+	/** Like the other one, and the code gets the arguments by their names: {@code args.player("target")}. */
+	public ScriptCommand playerCommand(String name, String arguments, PlayerArgsCallback code) {
+		return runtime.add(ScriptCommand.withArgs(name, arguments, code));
 	}
 
 	/** Runs code once, after a delay in ticks: {@code later(seconds(5), () -> ...)}. */
@@ -104,12 +117,26 @@ public abstract class Script {
 
 	/** Like the other one, with the lines in a list. */
 	public void sidebar(Player player, String title, List<String> lines) {
-		runtime.sidebar(player, title, lines);
+		runtime.sidebar(player, placeholders(player, title), lines.stream().map(line -> placeholders(player, line)).toList());
 	}
 
 	/** Takes this script's sidebar away from a player. */
 	public void hideSidebar(Player player) {
 		runtime.hideSidebar(player);
+	}
+
+	/**
+	 * Makes a placeholder that has something else for each player: {@code placeholder("coins", player ->
+	 * vars.of(player).getInt("coins"))}. In text it's {@code %script_coins%}, also in other plugins when PlaceholderAPI is
+	 * installed.
+	 */
+	public void placeholder(String name, PlayerPlaceholderCallback code) {
+		runtime.placeholder(name, true, code);
+	}
+
+	/** Like the other one, for what's the same for everyone: {@code placeholder("online", () -> players().size())}. */
+	public void placeholder(String name, PlaceholderCallback code) {
+		runtime.placeholder(name, false, _ -> code.value());
 	}
 
 	/**
@@ -156,27 +183,48 @@ public abstract class Script {
 
 	/** Sends a message with MiniMessage colours to everyone: {@code broadcast("<gold>Hello")}. */
 	public static void broadcast(String text) {
-		Bukkit.broadcast(text(text));
+		// With placeholders in it, it isn't the same for everyone.
+		if (Placeholders.areIn(text)) send(Bukkit.getServer(), text);
+		else Bukkit.broadcast(text(text));
 	}
 
 	/** Sends a message with MiniMessage colours to someone: {@code send(player, "<green>Welcome!")}. */
 	public static void send(Audience to, String text) {
-		to.sendMessage(text(text));
+		if (!Placeholders.areIn(text)) {
+			to.sendMessage(text(text));
+			return;
+		}
+		to.forEachAudience(one -> one.sendMessage(text(placeholders(one instanceof Player player ? player : null, text))));
 	}
 
 	/** Turns text with MiniMessage colours into the component that Paper's methods want. */
 	public static Component text(String text) {
-		return MiniMessage.miniMessage().deserialize(text);
+		return MiniMessage.miniMessage().deserialize(Placeholders.withoutStops(text));
 	}
 
-	/** Makes {@code <red>} and the like show as typed. Use it around what players wrote before you send it. */
+	/**
+	 * Makes {@code <red>}, {@code %player_name%} and the like show as typed. Use it around what players wrote before you
+	 * send it.
+	 */
 	public static String escape(String text) {
-		return MiniMessage.miniMessage().escapeTags(text);
+		// Not only whole tags: together with other text, half a tag can become one.
+		return Placeholders.stop(text.replace("\\", "\\\\").replace("<", "\\<"));
 	}
 
-	/** Lets a player use a command with a cooldown again right away. */
+	/**
+	 * Fills in placeholders, like {@code %player_name%} of PlaceholderAPI and the ones of scripts. {@link #send}, {@link
+	 * #broadcast} and sidebars already do that, so this is for other text: {@code
+	 * player.sendActionBar(text(placeholders(player, "Ping: %player_ping%")))}.
+	 *
+	 * @param player who it's about. Null leaves out the ones that need a player
+	 */
+	public static String placeholders(OfflinePlayer player, String text) {
+		return Placeholders.fill(player, text);
+	}
+
+	/** Lets a player use a command with a cooldown again right away. For a subcommand it's {@code "kit daily"}. */
 	public static void resetCooldown(String command, OfflinePlayer player) {
-		Cooldown.reset(ScriptCommand.cleanName(command), player.getUniqueId());
+		Cooldown.reset(ScriptCommand.cleanFullName(command), player.getUniqueId());
 	}
 
 	/** The world with this name, or null. */

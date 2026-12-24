@@ -9,8 +9,9 @@ public class Welcome extends Script {
 	public void load() {
 		on(PlayerJoinEvent.class, event -> send(event.getPlayer(), "<green>Welcome!"));
 
-		playerCommand("hug <player>", (player, args) -> broadcast(player.getName() + " hugged " + args[0] + "!"))
-				.cooldown(seconds(30));
+		playerCommand("hug", "<player>", (player, args) -> {
+			broadcast(player.getName() + " hugged " + args.player("player").getName() + "!");
+		}).cooldown(seconds(30));
 
 		every(minutes(10), () -> broadcast("<gold>Don't forget to vote!"));
 	}
@@ -20,10 +21,12 @@ public class Welcome extends Script {
 - **Saving is enough.** The new version of a script runs right away, and the events, commands and timers of the old one
   are gone. If the new one has a mistake, the old one keeps running.
 - **Errors tell you where.** You see the file and the line in the console and in the chat.
-- **Commands check what players type.** With `"pay <player> <amount>"` they get suggestions, and see what's wrong when
-  they mistype.
+- **Commands check what players type.** With `"<player> <amount>"` they get suggestions, and see what's wrong when they
+  mistype. `"<targets> <location>"` works like in Minecraft's own commands, with `@e` and `~ ~ ~`.
 - **Menus and sidebars are short.** A chest with buttons in it takes about as many lines as it has buttons.
-- **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart.
+- **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart. Every
+  player can have their own, and `vars.top("coins", 10)` is a top list.
+- **Placeholders work.** Use the ones of PlaceholderAPI in your text, or make your own for other plugins.
 - **Scripts can share code.** They all can use what's in the `shared` folder.
 - **All of Paper is there.** You can use everything a plugin can, and the classes of other plugins too.
 

@@ -30,14 +30,17 @@ class DocsTest {
 		for (Class<?> type : List.of(ScriptCommand.class, Task.class, Menu.class)) {
 			for (String method : methods(type)) if (!examples.contains("." + method + "(")) missing.add(method);
 		}
-		for (String method : methods(Variables.class)) if (!examples.contains("vars." + method + "(")) missing.add("vars." + method);
+		for (Class<?> type : List.of(AbstractVariables.class, Variables.class)) {
+			for (String method : methods(type)) if (!examples.contains("vars." + method + "(")) missing.add("vars." + method);
+		}
+		for (String method : methods(Args.class)) if (!examples.contains("args." + method + "(")) missing.add("args." + method);
 		assertEquals(List.of(), missing);
 	}
 
 	private static List<String> methods(Class<?> type) {
 		return Arrays.stream(type.getDeclaredMethods())
 				.filter(method -> !method.isSynthetic() && (method.getModifiers() & (Modifier.PUBLIC | Modifier.PROTECTED)) != 0)
-				.map(Method::getName).distinct().sorted().toList();
+				.map(Method::getName).filter(name -> !name.equals("toString")).distinct().sorted().toList();
 	}
 
 	@Test

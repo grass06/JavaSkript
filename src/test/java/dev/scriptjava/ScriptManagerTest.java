@@ -78,7 +78,7 @@ class ScriptManagerTest extends ScriptFolderTest {
 		platform.logs.clear();
 		platform.fire(new TestEvent("event"));
 		assertEquals(1, platform.commands.size());
-		platform.command("greet").execute(steve.sender(), "greet", new String[0]);
+		platform.type("greet", steve);
 		platform.tick(1);
 		assertEquals(List.of("[Welcome] new event", "[Welcome] new greet", "[Welcome] new tick"), platform.logged());
 	}

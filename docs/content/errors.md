@@ -147,8 +147,8 @@ Error in Hello.java line 5 (/double): ArrayIndexOutOfBoundsException: Index 0 ou
 Say what has to follow, like in [`commands/arguments`](commands.md#arguments). Then the code only runs when it's there.
 
 ```java
-command("double <number>", (sender, args) -> {
-	send(sender, "That's " + Integer.parseInt(args[0]) * 2);
+command("double", "<number>", (sender, args) -> {
+	send(sender, "That's " + args.number("number") * 2);
 });
 ```
 

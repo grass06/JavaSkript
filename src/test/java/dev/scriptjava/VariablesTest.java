@@ -31,6 +31,8 @@ class VariablesTest {
 	@TempDir
 	private Path folder;
 	private final Variables vars = new Variables();
+	private final Player steve = FakeSender.player("Steve").player();
+	private final Player alex = FakeSender.player("Alex").player();
 
 	@Test
 	void readsTypedValuesAndFallbacks() {
@@ -96,17 +98,97 @@ class VariablesTest {
 	}
 
 	@Test
-	void aNameHoldsAValueOrChildren() {
+	void aNameCanHaveAValueAndMoreBelow() {
 		vars.set("home", 1);
 		vars.set("home.steve.x", 2);
-		assertNull(vars.get("home"));
 		vars.set("home.steve", 3);
+		vars.add("home", 4);
+		assertEquals(5, vars.getInt("home"));
 		assertEquals(3, vars.getInt("home.steve"));
-		assertFalse(vars.has("home.steve.x"));
-		vars.set("home", 4);
-		assertEquals(List.of(), vars.keys("home"));
+		assertEquals(2, vars.getInt("home.steve.x"));
+		assertEquals(List.of("steve"), vars.keys("home"));
 		vars.set("home", null);
 		assertFalse(vars.has("home"));
+		assertFalse(vars.has("home.steve.x"));
+	}
+
+	@Test
+	void everyPlayerHasTheirOwn() {
+		PlayerVariables of = vars.of(steve);
+		of.set("coins", 5);
+		of.set("notes.shopping", "milk");
+		of.set("-joined", steve);
+		vars.set("coins", 100);
+		assertEquals(5, of.getInt("coins"));
+		assertEquals("milk", of.getString("notes.shopping"));
+		assertEquals(List.of("shopping"), of.keys("notes"));
+		assertSame(steve, of.get("-joined", Player.class));
+		assertTrue(of.has("coins"));
+		assertFalse(vars.of(alex).has("coins"));
+		assertEquals(7, vars.of(alex).getInt("coins", 7));
+
+		// These are the names that scripts used before, so they still find what they saved.
+		String id = steve.getUniqueId().toString();
+		assertEquals(5, vars.getInt("coins." + id));
+		assertEquals("milk", vars.getString("notes." + id + ".shopping"));
+		assertSame(steve, vars.get("-joined." + id));
+		assertFalse(vars.saveToString().contains("joined"));
+
+		of.delete("notes");
+		assertFalse(of.has("notes.shopping"));
+		vars.of(alex).add("coins", 3);
+		vars.delete("coins");
+		assertFalse(of.has("coins") || vars.of(alex).has("coins"), "this is how to reset it for everyone");
+	}
+
+	@Test
+	void aPlayersVariablesWorkTheSame() {
+		PlayerVariables of = vars.of(steve);
+		of.set("number", 2.5);
+		of.set("flag", true);
+		of.set("list", List.of("a"));
+		of.set("place", new Location(null, 1, 2, 3));
+		assertEquals(2.5, of.getDouble("number"));
+		assertEquals(2, of.getLong("number"));
+		assertTrue(of.getBoolean("flag"));
+		assertEquals(List.of("a"), of.getList("list"));
+		assertEquals(new Location(null, 1, 2, 3), of.getLocation("place"));
+		assertNull(of.getItemStack("item"));
+		assertEquals(1, of.add("kills", 1));
+		assertEquals(1.5, of.add("kills", 0.5));
+		of.set("kills", null);
+		assertNull(of.get("kills"));
+		assertEquals("Variable 'list." + steve.getUniqueId() + "' holds a list, not a number.", messageOf(() -> of.getInt("list")));
+		for (String name : List.of("", ".a", "a.", "a..b", ".")) {
+			assertEquals("'" + name + "' isn't a variable name. Put something before and after every dot.",
+					messageOf(() -> of.set(name, 1)));
+		}
+	}
+
+	@Test
+	void topPlayersHaveTheHighestNumbers() {
+		List<Player> players = Stream.of("a", "b", "c", "d").map(name -> FakeSender.player(name).player()).toList();
+		List<Number> kills = List.of(3, 9_007_199_254_740_993L, 9_007_199_254_740_992L, 3.5);
+		for (int i = 0; i < 4; i++) {
+			vars.of(players.get(i)).set("kills", kills.get(i));
+			vars.of(players.get(i)).set("best.time", i);
+		}
+		// None of these is a player with a number.
+		vars.set("kills", 50);
+		vars.set("kills.steve", 60);
+		vars.set("kills.1-1-1-1-1", 70);
+		vars.of(steve).set("kills", "many");
+		vars.of(alex).set("kills.today", 80);
+		assertEquals(List.of(top(1, players.get(1), kills.get(1)), top(2, players.get(2), kills.get(2)), top(3, players.get(3), 3.5)),
+				vars.top("kills", 3));
+		assertEquals(top(4, players.get(0), 3), vars.top("kills", 10).getLast());
+		assertEquals(4, vars.top("kills", 10).size());
+		assertEquals(List.of(top(1, players.get(3), 3)), vars.top("best.time", 1));
+		assertEquals(List.of(), vars.top("deaths", 10));
+	}
+
+	private static TopPlayer top(int place, Player player, Number value) {
+		return new TopPlayer(place, player.getUniqueId(), value);
 	}
 
 	@Test

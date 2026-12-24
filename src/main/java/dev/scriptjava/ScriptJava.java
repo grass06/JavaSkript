@@ -2,6 +2,7 @@ package dev.scriptjava;
 
 import dev.scriptjava.internal.ClasspathFinder;
 import dev.scriptjava.internal.ScriptCompiler;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -52,10 +53,14 @@ public final class ScriptJava extends JavaPlugin implements Listener {
 		}
 
 		settings.read();
-		Platform platform = new BukkitPlatform(this);
+		BukkitPlatform platform = new BukkitPlatform(this);
+		// The last one to add commands, so that the ones of scripts go before the ones of plugins.
+		getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS
+				.newHandler(event -> platform.newDispatcher(event.registrar().getDispatcher())).priority(Integer.MAX_VALUE));
 		compiler = new ScriptCompiler(findClasspath());
 		scripts = new ScriptManager(scriptsFolder, sharedFolder, compiler, platform,
 				new ErrorReporter(platform, () -> System.nanoTime() / 1_000_000), getClassLoader());
+		if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) PlaceholderApi.connect(getPluginMeta().getVersion());
 		getCommand("script").setExecutor(new AdminCommand(scripts, settings, this::saveVariables));
 		getServer().getPluginManager().registerEvents(this, this);
 		// For when the server is running already and that event is over.

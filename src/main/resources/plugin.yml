@@ -5,6 +5,7 @@ api-version: '26.2'
 description: Scripts like Skript's, but written in Java.
 author: grass06
 website: https://github.com/grass06/script.java
+softdepend: [PlaceholderAPI]
 commands:
   script:
     description: Reload, enable, disable and list scripts, and run code.

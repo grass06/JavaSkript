@@ -5,21 +5,18 @@ import dev.scriptjava.internal.StackLines;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.PrimitiveIterator;
 import java.util.Queue;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.stream.IntStream;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -40,7 +37,8 @@ final class ScriptRuntime {
 	private final ScriptClassLoader loader;
 
 	private final Listener listener = new Listener() {};
-	private final List<Command> commands = new ArrayList<>();
+	/** By name, in the order they were registered. */
+	private final SequencedMap<String, CommandTree> commands = new LinkedHashMap<>();
 	private final Queue<ScriptCommand> newCommands = new ConcurrentLinkedQueue<>();
 	/** The ones that still have to run. Scripts can also start and stop them from async code, so hold its lock. */
 	private final Set<RunningTask> tasks = new HashSet<>();
@@ -119,10 +117,11 @@ final class ScriptRuntime {
 			}
 		}
 		if (sidebars != null) sidebars.hideAll();
+		Placeholders.removeAll(this);
 		platform.stopListening(listener);
 		if (commands.isEmpty()) return;
 		// The other way around, so that a name that was taken twice goes back to its first owner.
-		commands.reversed().forEach(platform::unregisterCommand);
+		commands.reversed().values().forEach(platform::unregisterCommand);
 		commands.clear();
 		platform.refreshCommands();
 	}
@@ -132,7 +131,7 @@ final class ScriptRuntime {
 	}
 
 	/** @return whether the code ran without an error */
-	private boolean run(String where, TaskCallback code) {
+	boolean run(String where, TaskCallback code) {
 		if (closed) return false;
 		try {
 			code.run();
@@ -148,15 +147,8 @@ final class ScriptRuntime {
 		platform.listen(listener, type, priority, event -> run(type.getSimpleName(), () -> code.run(event)));
 	}
 
-	ScriptCommand command(String text, CommandCallback code) {
-		return add(new ScriptCommand(text, false, code));
-	}
-
-	ScriptCommand playerCommand(String text, PlayerCommandCallback code) {
-		return add(new ScriptCommand(text, true, (sender, args) -> code.run((Player) sender, args)));
-	}
-
-	private ScriptCommand add(ScriptCommand command) {
+	/** The command exists as soon as load() is done. After load() it's there in the next tick. */
+	ScriptCommand add(ScriptCommand command) {
 		newCommands.add(command);
 		// The options are set after this returns. In load() there's time for that, after it one tick is enough.
 		if (script != null) later("command", 1, this::registerCommands);
@@ -165,11 +157,20 @@ final class ScriptRuntime {
 
 	private void registerCommands() {
 		if (newCommands.isEmpty()) return;
+		Map<String, List<RunningCommand>> byName = new LinkedHashMap<>();
 		for (ScriptCommand options = newCommands.poll(); options != null; options = newCommands.poll()) {
-			RunningCommand command = new RunningCommand(options);
-			platform.registerCommand(command);
-			commands.add(command);
+			byName.computeIfAbsent(options.name, _ -> new ArrayList<>()).add(new RunningCommand(options, this, platform));
 		}
+		byName.forEach((name, added) -> {
+			CommandTree before = commands.remove(name);
+			if (before != null) {
+				platform.unregisterCommand(before);
+				added.addAll(0, before.commands);
+			}
+			CommandTree command = new CommandTree(name, added, platform);
+			platform.registerCommand(command);
+			commands.put(name, command);
+		});
 		platform.refreshCommands();
 	}
 
@@ -220,6 +221,10 @@ final class ScriptRuntime {
 
 	void hideSidebar(Player player) {
 		if (sidebars != null) sidebars.hide(player);
+	}
+
+	void placeholder(String name, boolean perPlayer, PlayerPlaceholderCallback code) {
+		if (!closed) Placeholders.add(name, this, perPlayer, code);
 	}
 
 	Task async(TaskCallback code) {
@@ -275,65 +280,6 @@ final class ScriptRuntime {
 			synchronized (tasks) {
 				return cancelled;
 			}
-		}
-	}
-
-	private final class RunningCommand extends Command {
-		private final ScriptCommand options;
-		/** Null when it has none. */
-		private final Cooldown cooldown;
-
-		RunningCommand(ScriptCommand options) {
-			super(options.name, options.description, options.usage, options.aliases);
-			this.options = options;
-			setPermission(options.permission);
-			cooldown = options.cooldown <= 0 ? null : new Cooldown(options.name, options.cooldown, platform);
-			if (cooldown != null) cooldown.forgetOld();
-		}
-
-		@Override
-		public boolean execute(CommandSender sender, String label, String[] words) {
-			try {
-				use(sender, words);
-			} catch (Refusal refusal) {
-				sender.sendMessage(Component.text(refusal.getMessage(), NamedTextColor.RED));
-			}
-			return true;
-		}
-
-		private void use(CommandSender sender, String[] words) throws Refusal {
-			String name = "/" + getName();
-			if (!testPermissionSilent(sender)) throw new Refusal("You don't have permission to use " + name + ".");
-			Player player = sender instanceof Player someone ? someone : null;
-			if (options.onlyPlayers && player == null) throw new Refusal("Only players can use " + name + ".");
-			String[] args = options.pattern == null ? words
-					: options.pattern.check(words, "Use " + options.usage + ".", sender, platform);
-
-			boolean waits = cooldown != null && player != null;
-			if (waits) {
-				cooldown.check(player);
-				// Before the code, so that it can reset it.
-				cooldown.start(player);
-			}
-			if (run(name, () -> options.callback.run(sender, args))) return;
-			if (waits) Cooldown.reset(getName(), player.getUniqueId());
-			// Most players can't see the error itself, and without this it looks like the command did nothing.
-			throw new Refusal("Something went wrong with " + name + ".");
-		}
-
-		@Override
-		public List<String> tabComplete(CommandSender sender, String alias, String[] words) {
-			if (!testPermissionSilent(sender)) return List.of();
-			if (options.pattern == null && options.tabCallback == null) return super.tabComplete(sender, alias, words);
-			List<String> matching = new ArrayList<>();
-			run("tab completion of /" + getName(), () -> {
-				Collection<String> all = options.pattern == null ? null : options.pattern.suggest(words, sender, platform);
-				if (all == null && options.tabCallback != null) all = options.tabCallback.run(sender, words);
-				if (all == null) return;
-				String typed = words[words.length - 1].toLowerCase(Locale.ROOT);
-				all.stream().filter(text -> text.toLowerCase(Locale.ROOT).startsWith(typed)).forEach(matching::add);
-			});
-			return matching;
 		}
 	}
 }

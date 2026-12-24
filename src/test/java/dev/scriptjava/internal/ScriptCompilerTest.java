@@ -130,6 +130,20 @@ class ScriptCompilerTest {
 	}
 
 	@Test
+	void explainsTheTwoWaysToGetArguments() {
+		String script = "public class Pay extends Script { public void load() { command(%s, (sender, args) -> %s); } }";
+		assertEquals("cannot find symbol: method player(String). For that the arguments go in their own quotes: command(\"name\", \"<player>\", ...)",
+				compile("Pay", script.formatted("\"pay <player>\"", "send(args.player(\"player\"), \"hi\")")).errors().getFirst().message());
+		assertEquals("array required, but Args found. Get them by their names, like args.text(\"player\")",
+				compile("Pay", script.formatted("\"pay\", \"<player>\"", "send(sender, args[0])")).errors().getFirst().message());
+		// Args has no length either.
+		assertEquals("cannot find symbol: method length()",
+				compile("Pay", script.formatted("\"pay <player>\"", "log(args.length())")).errors().getFirst().message());
+		assertEquals(List.of(), compile("Pay", script.formatted("\"pay <player>\"", "send(sender, args[0])")).errors());
+		assertEquals(List.of(), compile("Pay", script.formatted("\"pay\", \"<player>\"", "send(args.player(\"player\"), \"hi\")")).errors());
+	}
+
+	@Test
 	void leavesOutTheListOfOtherMethods() {
 		CompileResult result = compile("Tp", "public class Tp { void f(Player p) { p.teleport(\"spawn\"); } }");
 		assertEquals("no suitable method found for teleport(String)", result.errors().getFirst().message());

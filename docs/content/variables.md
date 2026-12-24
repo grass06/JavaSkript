@@ -6,19 +6,30 @@ Keep numbers, text, places and items, also after a restart.
 
 <!-- search: save store global variable database remember persist data -->
 
-`vars` has the variables. They're still there after a reload or a restart, and all scripts share them. Put `player.getUniqueId()` in the name for one that's different for each player. It stays the same when they change their name.
+`vars` has the variables. They're still there after a reload or a restart, and all scripts share them.
 
 ```java
-playerCommand("nick [name]", (player, args) -> {
-	String nick = "nick." + player.getUniqueId();
-	if (args.length == 0) {
-		send(player, "<gray>Your nickname: " + escape(vars.getString(nick, "not set")));
-	} else {
-		vars.set(nick, args[0]);
-		send(player, "<green>Saved.");
-	}
+command("motto", "[motto...]", (sender, args) -> {
+	if (args.has("motto")) vars.set("motto", args.text("motto"));
+	send(sender, "<gray>Our motto: <white>" + escape(vars.getString("motto", "Have fun!")));
 });
 ```
+
+## for each player
+
+<!-- search: player own uuid personal per nick coins offline -->
+
+`vars.of(player)` has the variables of one player. Everyone has their own, also when they change their name. It can do the same things as `vars`.
+
+```java
+playerCommand("nick", "[name]", (player, args) -> {
+	if (args.has("name")) vars.of(player).set("nick", args.text("name"));
+	String nick = vars.of(player).getString("nick", "not set");
+	send(player, "<gray>Your nickname: " + escape(nick));
+});
+```
+
+They're saved with the player's id behind the name. So `vars.of(player).get("nick")` is the same as `vars.get("nick." + player.getUniqueId())`, and `vars.delete("nick")` takes everyone's nickname away.
 
 ## numbers
 
@@ -30,7 +41,7 @@ playerCommand("nick [name]", (player, args) -> {
 on(EntityDeathEvent.class, event -> {
 	Player killer = event.getEntity().getKiller();
 	if (killer == null) return;
-	long kills = vars.add("kills." + killer.getUniqueId(), 1);
+	long kills = vars.of(killer).add("kills", 1);
 	if (kills % 100 == 0) broadcast("<gold>" + killer.getName() + " has " + kills + " kills!");
 });
 
@@ -71,40 +82,35 @@ command("settings", (sender, args) -> {
 A dot makes a level, like `::` in Skript. `keys` gives the names on the next level, and `delete` takes everything below along.
 
 ```java
-playerCommand("note <name> <text...>", (player, args) -> {
+playerCommand("note", "write <name> <text...>", (player, args) -> {
 	// A typed dot would make a level too, so only keep letters and numbers
-	String name = args[0].replaceAll("\\W", "_");
-	vars.set("notes." + player.getUniqueId() + "." + name, args[1]);
+	String name = args.text("name").replaceAll("\\W", "_");
+	vars.of(player).set("notes." + name, args.text("text"));
 });
 
-playerCommand("notes", (player, args) -> {
-	String notes = "notes." + player.getUniqueId();
-	for (String name : vars.keys(notes)) {
-		String note = vars.getString(notes + "." + name);
+playerCommand("note", "list", (player, args) -> {
+	for (String name : vars.of(player).keys("notes")) {
+		String note = vars.of(player).getString("notes." + name);
 		send(player, "<yellow>" + name + ": <white>" + escape(note));
 	}
 });
 
-playerCommand("clearnotes", (player, args) -> {
-	vars.delete("notes." + player.getUniqueId());
+playerCommand("note", "clear", (player, args) -> {
+	vars.of(player).delete("notes");
 });
 ```
 
 ## top list
 
-<!-- search: leaderboard best sort ranking baltop highest order -->
+<!-- search: leaderboard best sort ranking baltop highest order place position -->
 
-Get the names on a level and sort them by their value.
+`vars.top` gives the players with the highest numbers, also when they aren't online.
 
 ```java
 command("top", (sender, args) -> {
-	List<String> ids = vars.keys("kills");
-	ids.sort(Comparator.comparing(id -> -vars.getInt("kills." + id)));
-	int place = 1;
-	for (String id : ids.subList(0, Math.min(10, ids.size()))) {
-		String name = Bukkit.getOfflinePlayer(UUID.fromString(id)).getName();
-		int kills = vars.getInt("kills." + id);
-		send(sender, "<yellow>" + place++ + ". <white>" + name + " <gray>" + kills);
+	send(sender, "<gold>Most kills:");
+	for (TopPlayer top : vars.top("kills", 10)) {
+		send(sender, "<yellow>" + top.place() + ". <white>" + top.name() + " <gray>" + top.value());
 	}
 });
 ```
@@ -117,12 +123,11 @@ command("top", (sender, args) -> {
 
 ```java
 playerCommand("gift", (player, args) -> {
-	String gift = "gift." + player.getUniqueId();
-	if (vars.has(gift)) {
+	if (vars.of(player).has("gift")) {
 		send(player, "<red>You already had yours.");
 		return;
 	}
-	vars.set(gift, true);
+	vars.of(player).set("gift", true);
 	player.give(ItemStack.of(Material.CAKE));
 });
 
@@ -139,10 +144,10 @@ command("resetgifts", (sender, args) -> {
 Reading a list gives you a copy. Set it again after you changed it. The same goes for locations and items.
 
 ```java
-command("todo [what...]", (sender, args) -> {
+command("todo", "[what...]", (sender, args) -> {
 	List<String> todo = vars.getList("todo");
-	if (args.length > 0) {
-		todo.add(args[0]);
+	if (args.has("what")) {
+		todo.add(args.text("what"));
 		vars.set("todo", todo);
 	}
 	for (String line : todo) send(sender, "<gray>- " + escape(line));
@@ -159,10 +164,10 @@ You can save them like anything else. They're `null` when they aren't set. A loc
 // Goes back to where you died
 on(PlayerDeathEvent.class, event -> {
 	Player player = event.getPlayer();
-	vars.set("back." + player.getUniqueId(), player.getLocation());
+	vars.of(player).set("back", player.getLocation());
 });
 playerCommand("back", (player, args) -> {
-	Location back = vars.getLocation("back." + player.getUniqueId());
+	Location back = vars.of(player).getLocation("back");
 	if (back == null) send(player, "<red>You haven't died yet.");
 	else player.teleport(back);
 });
@@ -171,10 +176,10 @@ playerCommand("back", (player, args) -> {
 playerCommand("keep", (player, args) -> {
 	ItemStack hand = player.getInventory().getItemInMainHand();
 	if (hand.isEmpty()) send(player, "<red>Hold an item first.");
-	else vars.set("kept." + player.getUniqueId(), hand);
+	else vars.of(player).set("kept", hand);
 });
 playerCommand("kept", (player, args) -> {
-	ItemStack item = vars.getItemStack("kept." + player.getUniqueId());
+	ItemStack item = vars.of(player).getItemStack("kept");
 	if (item != null) player.give(item);
 });
 ```
@@ -187,11 +192,11 @@ A name that starts with `-` isn't saved, so it's gone after a restart. It's stil
 
 ```java
 on(PlayerJoinEvent.class, event -> {
-	vars.set("-joined." + event.getPlayer().getUniqueId(), Instant.now());
+	vars.of(event.getPlayer()).set("-joined", Instant.now());
 });
 
 playerCommand("session", (player, args) -> {
-	Instant joined = vars.get("-joined." + player.getUniqueId(), Instant.class);
+	Instant joined = vars.of(player).get("-joined", Instant.class);
 	if (joined == null) return;
 	long minutes = Duration.between(joined, Instant.now()).toMinutes();
 	send(player, "<gray>You've been here for " + minutes + " minutes.");

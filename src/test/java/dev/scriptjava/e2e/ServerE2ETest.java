@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.scriptjava.Examples;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,6 +57,14 @@ class ServerE2ETest {
 		server = new PaperServer(cache.resolve("server-" + version), PaperDownload.get(version, cache));
 		server.reset();
 		Files.copy(Path.of(System.getProperty("scriptjava.jar")), server.plugins().resolve("script.java.jar"));
+		for (String other : System.getProperty("scriptjava.serverPlugins").split(File.pathSeparator)) {
+			Files.copy(Path.of(other), server.plugins().resolve(Path.of(other).getFileName()));
+		}
+		// It doesn't have to look for updates here.
+		Files.writeString(Files.createDirectories(server.plugins().resolve("PlaceholderAPI")).resolve("config.yml"), """
+				check_updates: false
+				cloud_enabled: false
+				""");
 		HelperPlugin.writeBothTo(server.plugins());
 		scripts = server.plugins().resolve("script.java/scripts");
 		// Most tests save a script first and reload it by hand after that.
@@ -170,16 +179,19 @@ class ServerE2ETest {
 							log(String.join("+", args) + " in " + world(args[1]).getName());
 							log(item);
 						}).cooldown(hours(1));
+						command("e2eargs", "same <item> [world]", (sender, args) -> log(args.item("item") + " " + args.world("world", null)));
 					}
 				}
 				""");
 		List<String> said = loggedBy("Args", server.run("e2eargs minecraft:bread World 1.50"));
 		assertEquals("BREAD+world+1.50 in world", said.getFirst());
 		assertTrue(said.getLast().contains("BREAD") && said.getLast().contains("Name") && said.getLast().contains("Below"), said.getLast());
-		String usage = " Use /e2eargs <item> <world> [size].";
-		assertHas(server.run("e2eargs air world"), "air isn't an item." + usage);
-		assertHas(server.run("e2eargs bread nowhere"), "There's no world called nowhere." + usage);
-		assertHas(server.run("e2eargs bread world 3"), "3 is too high, the highest is 2.0." + usage);
+		assertHas(server.run("e2eargs air world"), "air isn't an item.");
+		assertHas(server.run("e2eargs bread nowhere"), "There's no world called nowhere.");
+		assertHas(server.run("e2eargs bread world 3"), "3 is too high, the highest is 2.0.");
+		assertHas(server.run("e2eargs bread"), "Use /e2eargs <item> <world> [size].");
+		assertHas(server.run("e2eargs"), "Use /e2eargs <item> <world> [size] or /e2eargs same <item> [world].");
+		assertEquals(List.of("BREAD null"), loggedBy("Args", server.run("e2eargs same bread")));
 		// The console never waits.
 		assertEquals(2, loggedBy("Args", server.run("e2eargs bread world")).size());
 		server.run("script disable Args");
@@ -270,13 +282,160 @@ class ServerE2ETest {
 		server.run("script reload Robot");
 	}
 
+	@Test
+	@Order(8)
+	void commandsWorkLikeMinecrafts() throws IOException {
+		loadRobot();
+		load("Typed", """
+				public class Typed extends Script {
+					@Override
+					public void load() {
+						command("e2eall", "<targets> <to:location> <speed:vector> <time>", (sender, args) -> log(args.entities("targets").size()
+								+ " " + args.location("to").toVector() + " " + args.vector("speed") + " " + args.time("time"))).aliases("e2ea");
+						command("e2ehome", "set <name>", (sender, args) -> log("set " + args.text("name"))).description("Your homes");
+						command("e2ehome", "tp <player>", (sender, args) -> log("to " + args.player("player").getName())).permission("e2e.tp");
+						command("e2ewarp", "<name>", (sender, args) -> {}).tabComplete((sender, args) -> List.of("spawn"));
+						command("e2ewarp", "set <name>", (sender, args) -> {}).permission("e2e.tp");
+						playerCommand("e2eme", "<item> [on:yes|no]", (player, args) -> log(player.getName() + " " + args.item("item")));
+						command("e2elaunch", "<targets> <vector>", (sender, args) -> log(args.entities("targets").size() + " " + args.vector("vector")));
+						command("e2eother", "", (sender, args) -> {
+							for (String wrong : List.of("e2eme air", "e2ehome tp Bob", "e2ehome tp")) console(wrong);
+							log("no error");
+						});
+					}
+				}
+				""");
+		server.run("robot Steve join");
+		server.run("robot Alex join");
+		server.run("op Steve");
+		assertEquals(List.of("2 1.5,70.0,-3.5 0.0,10.0,0.0 1200"), loggedBy("Typed", server.run("e2eall @a 1.5 70 -3.5 0,10,0 1m")));
+		assertEquals(List.of("1 1.5,70.0,-3.5 0.0,1.0,0.0 30"), loggedBy("Typed", server.run("robot Steve use e2ea @s 1.5 70 -3.5 0 1 0 1.5s")));
+		assertHas(server.run("e2eall @e[type=cow] ~ ~ ~ 0,1,0 5s"), "No entity was found");
+		assertEquals(List.of("Alex BREAD"), loggedBy("Typed", server.run("execute as Alex run e2eme bread")));
+		assertHas(server.run("e2eme bread"), "Only players can use /e2eme.");
+		assertHas(server.run("help e2ehome"), "Your homes");
+		assertHas(server.run("e2elaunch @a"), "Use /e2elaunch <targets> <vector>.");
+		List<String> wrong = server.run("e2elaunch @a 0,1");
+		assertHas(wrong, "Write three numbers, like 0,10,0.");
+		assertHas(wrong, "...nch @a 0,1<--[HERE]");
+		// Another plugin can run it with something wrong.
+		wrong = server.run("e2eother");
+		for (String line : List.of("Only players can use /e2eme.", "Bob isn't online.", "Use /e2ehome tp <player>.", "no error")) assertHas(wrong, line);
+
+		assertEquals("fits []", typing("Steve", "e2eall @a 1 2 3 0,1,0 5s"));
+		assertEquals("fits []", typing("Steve", "e2eall @e[type=cow,limit=1] ~ ~5 ~ 0,1,0 5s"));
+		assertEquals("fits []", typing("Steve", "e2elaunch @e[type=minecraft:cow] [0, 10, 0]"));
+		assertEquals("red []", typing("Steve", "e2ehome sett x"));
+		assertEquals("red [set, tp]", typing("Steve", "e2ehome_"));
+		assertEquals("fits [Alex]", typing("Steve", "e2ehome tp A"));
+		assertEquals("fits [yes]", typing("Steve", "e2eme minecraft:bread y"));
+		assertTrue(typing("Steve", "e2eall_").contains("@e, "), "Minecraft suggests these");
+		assertTrue(typing("Steve", "e2eme minecraft:brea").contains("minecraft:bread"));
+		assertEquals("red [10s, 1h, 5m]", typing("Steve", "e2eall @a 1 2 3 0,1,0_"));
+
+		// Alex can't use one of them.
+		server.run("robot Alex heard");
+		assertEquals("red [set]", typing("Alex", "e2ehome_"));
+		assertEquals("red [spawn]", typing("Alex", "e2ewarp_"));
+		assertEquals("red [set, spawn]", typing("Steve", "e2ewarp_"));
+		server.run("robot Alex use e2ehome tp Steve");
+		assertEquals(List.of("Alex heard Use /e2ehome set <name>."), loggedBy("Robot", server.run("robot Alex heard")));
+		assertEquals(List.of("set b\u00e9d"), loggedBy("Typed", server.run("robot Alex use e2ehome set b\u00e9d")));
+		server.run("deop Steve");
+		server.run("robot Steve leave");
+		server.run("robot Alex leave");
+		for (String name : List.of("Typed", "Robot")) Files.delete(scripts.resolve(name + ".java"));
+		server.run("script reload Typed");
+		server.run("script reload Robot");
+		assertFalse(String.join("\n", server.run("help e2ehome")).contains("Your homes"));
+	}
+
+	/** Whether their game shows it in red, and what's suggested. A _ at the end is a space. */
+	private static String typing(String name, String line) {
+		server.send("robot " + name + " types " + line);
+		return after(line + ": ", server.waitFor(name + " types "));
+	}
+
+	/** PlaceholderAPI is on this server. */
+	@Test
+	@Order(9)
+	void placeholdersWork() throws IOException {
+		loadRobot();
+		load("Filled", """
+				import me.clip.placeholderapi.PlaceholderAPI;
+				import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+
+				public class Filled extends Script {
+					private final Colors other = new Colors();
+
+					@Override
+					public void load() {
+						other.register();
+						placeholder("coins", player -> "<gold>" + vars.of(player).getInt("coins"));
+						playerCommand("e2efill", (player, args) -> {
+							vars.of(player).set("coins", player.getName().length());
+							send(player, "%script_coins% %e2e_name% %e2e_unknown% %nobody_knows%");
+							send(player, escape("%e2e_name%"));
+							broadcast("everyone sees %e2e_name%");
+							sidebar(player, "%e2e_name%", "%script_coins%");
+							log(PlaceholderAPI.setPlaceholders(player, "others see %script_coins%").replace('\u00a7', '&'));
+						});
+						command("e2etop", (sender, args) -> {
+							for (TopPlayer top : vars.top("coins", 5)) log(top.place() + " " + top.name() + " " + top.value());
+							vars.delete("coins");
+						});
+					}
+
+					@Override
+					public void unload() {
+						other.unregister();
+					}
+				}
+
+				/** Another plugin's. */
+				class Colors extends PlaceholderExpansion {
+					@Override
+					public String getIdentifier() { return "e2e"; }
+
+					@Override
+					public String getAuthor() { return "someone"; }
+
+					@Override
+					public String getVersion() { return "1"; }
+
+					@Override
+					public String onRequest(OfflinePlayer player, String name) {
+						return name.equals("name") ? "&c<b>" + player.getName() + "<click:run_command:/x>" : null;
+					}
+				}
+				""");
+		server.run("robot Steve join");
+		server.run("robot Alexander join");
+		server.run("robot Steve heard");
+		server.run("robot Alexander heard");
+		List<String> said = server.run("robot Steve use e2efill");
+		assertEquals(List.of("others see &65"), loggedBy("Filled", said));
+		assertHas(said, "everyone sees %e2e_name%");
+		assertEquals("nothing | Steve<click:run_command:/x>: 5 | 3", steveSees());
+		assertEquals(List.of("Steve heard 5 Steve<click:run_command:/x> %e2e_unknown% %nobody_knows%", "Steve heard %e2e_name%",
+				"Steve heard everyone sees Steve<click:run_command:/x>"), loggedBy("Robot", server.run("robot Steve heard")));
+		assertEquals(List.of("Alexander heard everyone sees Alexander<click:run_command:/x>"), loggedBy("Robot", server.run("robot Alexander heard")));
+		server.run("robot Alexander use e2efill");
+		server.run("robot Steve leave");
+		server.run("robot Alexander leave");
+		assertEquals(List.of("1 Alexander 9", "2 Steve 5"), loggedBy("Filled", server.run("e2etop")));
+		for (String name : List.of("Filled", "Robot")) Files.delete(scripts.resolve(name + ".java"));
+		server.run("script reload Filled");
+		server.run("script reload Robot");
+	}
+
 	/** The screen that's open, the sidebar, and how much of the sidebar was sent since the last time. */
 	private static String steveSees() {
 		return loggedBy("Robot", server.run("robot Steve sees")).getLast().replace("Steve sees ", "");
 	}
 
 	@Test
-	@Order(8)
+	@Order(10)
 	void scriptsShareCode() throws IOException {
 		Path bank = scripts.resolveSibling("shared").resolve("Bank.java");
 		String text = """
@@ -328,7 +487,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(9)
+	@Order(11)
 	void codeRunsRightAway() throws IOException {
 		server.send("script run List.of(world(\"world\").getName(), players().size(), sender.getName(), player == null)");
 		server.waitFor("= [world, 0, CONSOLE, true]");
@@ -386,7 +545,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(10)
+	@Order(12)
 	void runtimeErrorsNameTheLineAndNothingElseBreaks() {
 		List<String> said = server.run("e2efail x");
 		assertHas(said, "Error in Main.java line 6 (/e2efail): NumberFormatException: For input string: \"x\"");
@@ -395,7 +554,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(11)
+	@Order(13)
 	void aCompileErrorKeepsTheOldVersion() throws IOException {
 		script("Main", MAIN.replace("log(\"v1 unloaded\");", "lgo(\"oops\");"));
 		server.send("script reload Main");
@@ -408,7 +567,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(12)
+	@Order(14)
 	void aFailingLoadBringsTheOldVersionBack() throws IOException {
 		script("Main", MAIN.replace("v1", "v2").replace("on(ServerCommandEvent.class", "int boom = 1 / 0;\n\t\ton(ServerCommandEvent.class"));
 		server.send("script reload Main");
@@ -419,14 +578,14 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(13)
+	@Order(15)
 	void aReloadReplacesEverything() throws IOException {
 		load("Main", MAIN.replace("v1", "v3"));
 		assertEquals(List.of("v3 event saw e2e x", "v3 command got x"), loggedBy("Main", server.run("e2e x")));
 	}
 
 	@Test
-	@Order(14)
+	@Order(16)
 	void aScriptThatNeverLoadsLeavesNothing() throws IOException {
 		script("Half", """
 				public class Half extends Script {
@@ -449,7 +608,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(15)
+	@Order(17)
 	void takenCommandsComeBack() throws IOException {
 		assertHas(server.run("helpercmd"), "the helper's own command");
 		assertHas(server.run("seed"), "Seed: ");
@@ -473,7 +632,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(16)
+	@Order(18)
 	void commandsSurviveTheServersOwnReload() {
 		server.send("minecraft:reload");
 		server.waitFor("Reloading!");
@@ -483,7 +642,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(17)
+	@Order(19)
 	void disablingRenamesTheFile() {
 		List<String> said = server.run("script disable main");
 		assertEquals(List.of("v3 unloaded"), loggedBy("Main", said));
@@ -496,7 +655,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(18)
+	@Order(20)
 	void variablesSurviveARestart() throws Exception {
 		script("Vars", """
 				import org.bukkit.enchantments.Enchantment;
@@ -542,7 +701,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(19)
+	@Order(21)
 	void allScriptsLoadWhenTheServerStarts() {
 		String loaded = server.allLines().stream().filter(line -> line.contains("[script.java] Loaded ")).toList().getLast();
 		assertTrue(Pattern.compile("Loaded 4 scripts in \\d+ ms\\.$").matcher(loaded).find(), loaded);
@@ -551,7 +710,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(20)
+	@Order(22)
 	void reloadAllFollowsTheFolder() throws IOException {
 		Files.delete(scripts.resolve("Tasks.java"));
 		Files.delete(scripts.resolve("Uses.java"));
@@ -565,7 +724,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(21)
+	@Order(23)
 	void worksAfterBukkitsReload() {
 		server.send("bukkit:reload confirm");
 		server.waitFor("[Main] v4 unloaded");
@@ -575,7 +734,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(22)
+	@Order(24)
 	void savingAScriptIsEnough() throws Exception {
 		Files.delete(scripts.resolve("Vars.java"));
 		Path config = scripts.resolveSibling("config.yml");
@@ -626,7 +785,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(23)
+	@Order(25)
 	void everyExampleLoads() throws IOException {
 		Files.createDirectory(scripts.resolve("examples"));
 		Map<String, String> examples = Examples.all();
@@ -641,7 +800,7 @@ class ServerE2ETest {
 
 	/** Steve tries the ones for players, and the console the others. If one of them fails, the last test finds it in the log. */
 	@Test
-	@Order(24)
+	@Order(26)
 	void commandsOfExamplesRun() throws IOException {
 		loadRobot();
 		server.run("robot Steve join");
@@ -649,8 +808,8 @@ class ServerE2ETest {
 		server.run("op Steve");
 		List<String> problems = new ArrayList<>();
 		for (String command : commandsInExamples("playerCommand")) {
-			// This one needs a website.
-			if (command.equals("wisdom")) continue;
+			// These need a website and LuckPerms.
+			if (List.of("wisdom", "rank").contains(command)) continue;
 			server.run("robot Steve use " + withArguments(command));
 			for (String heard : loggedBy("Robot", server.run("robot Steve heard"))) if (WRONG.matcher(heard).find()) problems.add(command + ": " + heard);
 		}
@@ -664,32 +823,35 @@ class ServerE2ETest {
 		server.waitFor("Go!");
 	}
 
-	private static final Pattern WRONG = Pattern.compile("Unknown or incomplete command|Use /\\w+ [<\\[]|Something went wrong|don't have permission");
+	private static final Pattern WRONG = Pattern.compile("Unknown or incomplete command|<--\\[HERE]|Use /\\w+|Something went wrong|don't have permission");
 
 	private static List<String> commandsInExamples(String kind) throws IOException {
 		String examples = String.join("\n", Examples.all().values());
-		List<String> commands = Pattern.compile("(?<![.\\w])" + kind + "\\(\"(\\w+(?: [^\"]+)?)\"").matcher(examples).results()
-				.map(found -> found.group(1)).distinct().toList();
+		List<String> commands = Pattern.compile("(?<![.\\w])" + kind + "\\(\"(\\w+(?: [^\"]+)?)\"(?:, \"([^\"]*)\")?").matcher(examples).results()
+				.map(found -> found.group(2) == null ? found.group(1) : (found.group(1) + " " + found.group(2)).strip()).distinct().toList();
 		assertTrue(commands.size() > 20, commands.toString());
 		return commands;
 	}
 
-	/** Turns "/timer <seconds:1..60> <what...>" into something that works. */
+	/** Turns "/timer <time> <what...>" into something that works. */
 	private static String withArguments(String command) {
 		return Pattern.compile("[<\\[](?:[^<>\\[\\]]*:)?([^<>\\[\\]]*)[>\\]]").matcher(command).replaceAll(argument -> switch (argument.group(1)) {
-			case "player" -> "Alex";
+			case "player", "players", "entity", "targets" -> "Alex";
 			case "amount", "number" -> "2";
 			case "decimal" -> "2.5";
 			case "item" -> "minecraft:bread";
 			case "world" -> "world";
-			case String type when type.contains("..") && !type.endsWith("...") -> type.substring(type.lastIndexOf('.') + 1);
+			case "location" -> "~ ~ ~";
+			case "vector" -> "0,1,0";
+			case "time" -> "1s";
+			case String type when type.contains("..") && !type.endsWith("...") -> type.substring(type.indexOf("..") + 2);
 			case String type when type.contains("|") -> type.substring(0, type.indexOf('|'));
 			default -> "text";
 		});
 	}
 
 	@Test
-	@Order(25)
+	@Order(27)
 	void mistakesInTheDocsGiveTheErrorsThere() throws IOException {
 		List<Examples.Mistake> mistakes = Examples.mistakes();
 		assertTrue(mistakes.size() > 5, mistakes.toString());
@@ -706,7 +868,7 @@ class ServerE2ETest {
 	}
 
 	@Test
-	@Order(26)
+	@Order(28)
 	void nothingUnexpectedWasLogged() throws InterruptedException, IOException {
 		assertEquals(0, server.stop());
 		List<String> problems = new ArrayList<>();

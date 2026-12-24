@@ -52,9 +52,9 @@ playerCommand("boss", (player, args) -> {
 A `TextDisplay` is text that floats in the air. It stays there after a restart, until you remove it.
 
 ```java
-playerCommand("hologram <text...>", (player, args) -> {
+playerCommand("hologram", "<text...>", (player, args) -> {
 	player.getWorld().spawn(player.getEyeLocation(), TextDisplay.class, hologram -> {
-		hologram.text(text(args[0]));
+		hologram.text(text(args.text("text")));
 		hologram.setBillboard(Display.Billboard.CENTER); // It turns to whoever looks at it
 	});
 }).permission("my.hologram");

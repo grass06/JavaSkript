@@ -67,8 +67,8 @@ command /praise <player> <text>:
 		send arg-2 to arg-1
 ```
 ```java
-playerCommand("praise <player> <text...>", (player, args) -> {
-	send(player(args[0]), escape(args[1]));
+playerCommand("praise", "<player> <text...>", (player, args) -> {
+	send(args.player("player"), escape(args.text("text")));
 }).cooldown(seconds(30));
 ```
 
@@ -114,21 +114,28 @@ int lives = 3;
 set {coins::%player's uuid%} to 10
 ```
 ```java
-vars.set("coins." + player.getUniqueId(), 10);
+vars.of(player).set("coins", 10);
 ```
 
 ```skript
 add 5 to {coins::%player's uuid%}
 ```
 ```java
-vars.add("coins." + player.getUniqueId(), 5);
+vars.of(player).add("coins", 5);
 ```
 
 ```skript
 set {_c} to {coins::%player's uuid%}
 ```
 ```java
-int c = vars.getInt("coins." + player.getUniqueId());
+int c = vars.of(player).getInt("coins");
+```
+
+```skript
+set {warps::spawn} to player's location
+```
+```java
+vars.set("warps.spawn", player.getLocation());
 ```
 
 ```skript
@@ -340,7 +347,7 @@ Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour
 |---|---|
 | `/script run 1 + 2` | Says `= 3` |
 | `/script run player.getLocation()` | Shows exactly where you are |
-| `/script run vars.getInt("coins." + player.getUniqueId())` | Shows what's in a variable |
+| `/script run vars.of(player).getInt("coins")` | Shows what's in a variable |
 | `/script run player.heal(20); player.setFoodLevel(20)` | Does one thing after the other |
 | `/script run broadcast("<rainbow>Hello!")` | Lets you see how that looks |
 | `/script run on(BlockBreakEvent.class, event -> log(event.getBlock()))` | Writes every broken block to the console, until the next `/script run` |

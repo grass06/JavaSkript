@@ -15,10 +15,10 @@ import dev.scriptjava.internal.ScriptCompiler;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.command.Command;
 import org.bukkit.event.EventPriority;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -60,16 +60,20 @@ class ScriptRuntimeTest extends RunningScriptTest {
 			script.command("other", (sender, args) -> {});
 			assertEquals(List.of(), platform.commands);
 		});
-		Command spawn = platform.command("spawn");
-		assertEquals(List.of("hub", "lobby"), spawn.getAliases());
-		assertEquals("my.spawn", spawn.getPermission());
-		assertEquals("Go home", spawn.getDescription());
-		assertEquals("/spawn <name>", spawn.getUsage());
-		assertEquals("/other", platform.command("other").getUsage());
+		assertEquals(Set.of("spawn", "hub", "lobby"), platform.command("spawn").names());
 		assertEquals(1, platform.refreshes);
+		CommandHelp help = new CommandHelp("hub", platform.command("spawn"));
+		assertEquals("/hub", help.getName());
+		assertEquals("Go home", help.getShortText());
+		assertEquals("\u00a76Description: \u00a7fGo home\n\u00a76Usage: \u00a7f/spawn <name>\n\u00a76Names: \u00a7fspawn, hub, lobby\n",
+				help.getFullText(FakeSender.console().sender()));
+		assertFalse(help.canSee(FakeSender.player("Steve").sender()));
+		assertEquals("\u00a76Usage: \u00a7f/other\n",
+				new CommandHelp("other", platform.command("other")).getFullText(FakeSender.console().sender()));
 
-		assertTrue(spawn.execute(FakeSender.console().sender(), "spawn", new String[] {"a", "b"}));
-		assertEquals(List.of("CONSOLEa,b"), heard);
+		platform.type("spawn a b", FakeSender.console());
+		platform.type("script.java:hub", FakeSender.console());
+		assertEquals(List.of("CONSOLEa,b", "CONSOLE"), heard);
 
 		runtime.close();
 		assertEquals(List.of(), platform.commands);
@@ -86,8 +90,10 @@ class ScriptRuntimeTest extends RunningScriptTest {
 			for (String name : List.of("", "go home", "a\tb", "pay <player>")) {
 				assertThrows(IllegalArgumentException.class, () -> script.command("ok", (sender, args) -> {}).aliases(name));
 			}
-			assertEquals("Can't read \"go home\": Put < > or [ ] around 'home'.",
-					assertThrows(IllegalArgumentException.class, () -> script.command("go home", (sender, args) -> {})).getMessage());
+			assertEquals("Can't read \"go <home\": The < has no >.",
+					assertThrows(IllegalArgumentException.class, () -> script.command("go <home", (sender, args) -> {})).getMessage());
+			assertEquals("Can't read \"go <home\": The < has no >.",
+					assertThrows(IllegalArgumentException.class, () -> script.command("go", "<home", (sender, args) -> {})).getMessage());
 		});
 	}
 
@@ -100,17 +106,16 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		});
 		FakeSender steve = FakeSender.player("Steve");
 		platform.online.add(steve.player());
-		Command give = platform.command("give");
-		assertEquals("/give <player> <amount>", give.getUsage());
-		give.execute(steve.sender(), "g", new String[] {"steve", "5"});
-		give.execute(steve.sender(), "g", new String[] {"steve", "0"});
-		give.execute(steve.sender(), "g", new String[] {"steve"});
-		platform.command("say").execute(steve.sender(), "say", new String[0]);
-		platform.command("say").execute(steve.sender(), "say", new String[] {"hi", "all"});
-		platform.command("any").execute(steve.sender(), "any", new String[] {"a", "b", "c"});
+		platform.type("g steve 5", steve);
+		platform.type("give steve 0", steve);
+		platform.type("give steve", steve);
+		platform.type("g", steve);
+		platform.type("say", steve);
+		platform.type("say hi all", steve);
+		platform.type("any a b  c", steve);
 		assertEquals(List.of("Steve+5", "hi all", "3 words"), heard);
-		assertEquals(List.of("0 is too low, the lowest is 1. Use /give <player> <amount>.", "Use /give <player> <amount>.",
-				"Use /say <what you want>."), steve.messages());
+		assertEquals(List.of("0 is too low, the lowest is 1.", "Use /give <player> <amount>.",
+				"Use /give <player> <amount>.", "Use /say <what you want>."), steve.messages());
 		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
 		assertEquals(List.of(), platform.logged());
 	}
@@ -120,16 +125,16 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		start(script -> script.command("kit", (sender, args) -> heard.add(sender.getName())).cooldown(seconds(5)));
 		FakeSender steve = FakeSender.player("Steve");
 		FakeSender console = FakeSender.console();
-		use("kit", steve);
+		platform.type("kit", steve);
 		platform.tick(30);
-		use("kit", steve);
-		use("kit", FakeSender.player("Alex"));
-		use("kit", console);
-		use("kit", console);
+		platform.type("kit", steve);
+		platform.type("kit", FakeSender.player("Alex"));
+		platform.type("kit", console);
+		platform.type("kit", console);
 		assertEquals(List.of("Steve", "Alex", "CONSOLE", "CONSOLE"), heard);
 		assertEquals(List.of("You can use /kit again in 4 seconds."), steve.messages());
 		platform.tick(70);
-		use("kit", steve);
+		platform.type("kit", steve);
 		assertEquals("Steve", heard.getLast());
 		assertEquals(1, steve.messages().size());
 	}
@@ -139,13 +144,13 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		start(script -> script.command("roll <number>", (sender, args) -> heard.add("" + 6 / Integer.parseInt(args[0])))
 				.permission("my.roll").cooldown(seconds(5)));
 		FakeSender steve = FakeSender.player("Steve", "my.roll");
-		use("roll", FakeSender.player("Alex"), "1");
-		use("roll", steve, "x");
-		use("roll", steve, "0");
-		use("roll", steve, "2");
-		use("roll", steve, "3");
+		platform.type("roll 1", FakeSender.player("Alex"));
+		platform.type("roll x", steve);
+		platform.type("roll 0", steve);
+		platform.type("roll 2", steve);
+		platform.type("roll 3", steve);
 		assertEquals(List.of("3"), heard);
-		assertEquals(List.of("x isn't a whole number. Use /roll <number>.", "Something went wrong with /roll.",
+		assertEquals(List.of("x isn't a whole number.", "Something went wrong with /roll.",
 				"You can use /roll again in 5 seconds."), steve.messages());
 	}
 
@@ -154,12 +159,12 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		Consumer<TestScript> daily = script -> script.playerCommand("daily", (player, args) -> heard.add("x")).cooldown(seconds(60));
 		FakeSender steve = FakeSender.player("Steve");
 		start(daily);
-		use("daily", steve);
+		platform.type("daily", steve);
 		runtime.close();
 
 		TestScript.onLoad = daily;
 		runtime(new ScriptClassLoader(Map.of(), getClass().getClassLoader())).start(TestScript.class);
-		use("daily", steve);
+		platform.type("daily", steve);
 		assertEquals(List.of("You can use /daily again in 1 minute."), steve.messages());
 		assertEquals(1, heard.size());
 	}
@@ -174,12 +179,12 @@ class ScriptRuntimeTest extends RunningScriptTest {
 			script.playerCommand("again", (player, args) -> Script.resetCooldown("/try", player));
 		});
 		FakeSender steve = FakeSender.player("Steve");
-		use("try", steve, "it didn't work");
-		use("try", steve);
-		use("try", steve);
+		platform.type("try it didn't work", steve);
+		platform.type("try", steve);
+		platform.type("try", steve);
 		assertEquals(2, heard.size());
-		use("again", steve);
-		use("try", steve);
+		platform.type("again", steve);
+		platform.type("try", steve);
 		assertEquals(3, heard.size());
 	}
 
@@ -192,10 +197,6 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		assertEquals(List.of("b"), Script.vars.keys("cooldowns.clean"));
 	}
 
-	private void use(String command, FakeSender who, String... args) {
-		platform.command(command).execute(who.sender(), command, args);
-	}
-
 	@Test
 	void lateCommandsRegisterNextTick() throws Throwable {
 		TestScript script = start(it -> {});
@@ -203,7 +204,7 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		command.description("still counts");
 		assertNull(platform.command("late"));
 		platform.tick(1);
-		assertEquals("still counts", platform.command("late").getDescription());
+		assertEquals("still counts", new CommandHelp("late", platform.command("late")).getShortText());
 		assertEquals(1, platform.refreshes);
 
 		script.command("toolate", (sender, args) -> {});
@@ -216,24 +217,33 @@ class ScriptRuntimeTest extends RunningScriptTest {
 	void playerCommandsRefuseTheConsole() throws Throwable {
 		start(script -> script.playerCommand("fly", (player, args) -> heard.add(player.getName())));
 		FakeSender console = FakeSender.console();
-		platform.command("fly").execute(console.sender(), "fly", new String[0]);
+		platform.type("fly", console);
 		assertEquals(List.of("Only players can use /fly."), console.messages());
 		assertEquals(NamedTextColor.RED, console.received.getFirst().color());
-		platform.command("fly").execute(FakeSender.player("Steve").sender(), "fly", new String[0]);
-		assertEquals(List.of("Steve"), heard);
+		FakeSender steve = FakeSender.player("Steve");
+		platform.type("fly", steve);
+		// This is what /execute as Alex does.
+		platform.type("fly", steve.source().withExecutor(FakeSender.player("Alex").player()));
+		platform.type("fly", console.source().withExecutor(FakeSender.player("Bob").player()));
+		assertEquals(List.of("Steve", "Alex", "Bob"), heard);
 	}
 
 	@Test
 	void permissionIsChecked() throws Throwable {
-		start(script -> script.command("heal", (sender, args) -> heard.add(sender.getName())).permission("my.heal")
-				.tabComplete((sender, args) -> List.of("secret")));
-		Command heal = platform.command("heal");
+		start(script -> {
+			script.command("heal", (sender, args) -> heard.add(sender.getName())).permission("my.heal;my.all")
+					.tabComplete((sender, args) -> List.of("secret"));
+			script.command("feed <number>", (sender, args) -> {}).permission("my.feed");
+		});
 		FakeSender steve = FakeSender.player("Steve");
-		heal.execute(steve.sender(), "heal", new String[0]);
-		assertEquals(List.of("You don't have permission to use /heal."), steve.messages());
-		assertEquals(List.of(), heal.tabComplete(steve.sender(), "heal", new String[] {""}));
-		heal.execute(FakeSender.player("Alex", "my.heal").sender(), "heal", new String[0]);
-		assertEquals(List.of("Alex"), heard);
+		platform.type("heal", steve);
+		platform.type("feed", steve);
+		// The same as for a command that doesn't exist.
+		assertEquals(List.of("Unknown command\n<--[HERE]", "Unknown command\n<--[HERE]"), steve.messages());
+		assertEquals(List.of(), platform.suggest("heal ", steve));
+		platform.type("heal", FakeSender.player("Alex", "my.heal"));
+		platform.type("heal", FakeSender.player("Bob", "my.all"));
+		assertEquals(List.of("Alex", "Bob"), heard);
 	}
 
 	@Test
@@ -242,12 +252,17 @@ class ScriptRuntimeTest extends RunningScriptTest {
 			script.command("give", (sender, args) -> {})
 					.tabComplete((sender, args) -> args.length == 1 ? List.of("Stone", "stick", "Dirt") : null);
 			script.command("broken", (sender, args) -> {}).tabComplete((sender, args) -> List.of(args[5]));
+			script.command("anyone", (sender, args) -> {});
 		});
 		FakeSender steve = FakeSender.player("Steve");
-		Command give = platform.command("give");
-		assertEquals(List.of("Stone", "stick"), give.tabComplete(steve.sender(), "give", new String[] {"ST"}));
-		assertEquals(List.of(), give.tabComplete(steve.sender(), "give", new String[] {"stone", ""}));
-		assertEquals(List.of(), platform.command("broken").tabComplete(steve.sender(), "broken", new String[] {""}));
+		platform.online.addAll(List.of(steve.player(), FakeSender.player("Alex").player()));
+		assertEquals(List.of("stick", "Stone"), platform.suggest("give ST", steve));
+		assertEquals(List.of(), platform.suggest("give stone ", steve));
+		assertEquals(List.of("Alex", "Steve"), platform.suggest("anyone ", steve));
+		assertEquals(List.of("Alex"), platform.suggest("anyone Steve a", steve));
+		steve.hidden.add(platform.online.getLast());
+		assertEquals(List.of("Steve"), platform.suggest("anyone ", steve));
+		assertEquals(List.of(), platform.suggest("broken ", steve));
 		assertTrue(platform.adminMessages.getFirst().startsWith("Error in Test.java (tab completion of /broken): ArrayIndexOutOfBounds"),
 				platform.adminMessages.toString());
 	}
@@ -256,17 +271,19 @@ class ScriptRuntimeTest extends RunningScriptTest {
 	void argumentsAreSuggestedByTheirType() throws Throwable {
 		start(script -> {
 			script.command("mode <on|off|other> <name> <player>", (sender, args) -> {})
-					.tabComplete((sender, args) -> args.length == 2 ? List.of("one", "two") : List.of("never"));
+					.tabComplete((sender, args) -> args.length == 2 && args[0].equals("on") ? List.of("one", "two") : List.of("never"));
 			script.command("plain <name>", (sender, args) -> {});
+			script.command("tell <name> <message...>", (sender, args) -> {}).tabComplete((sender, args) -> List.of("w" + args.length));
 		});
 		FakeSender steve = FakeSender.player("Steve");
 		platform.online.addAll(List.of(steve.player(), FakeSender.player("Alex").player()));
-		Command mode = platform.command("mode");
-		assertEquals(List.of("on", "off", "other"), mode.tabComplete(steve.sender(), "mode", new String[] {"O"}));
-		assertEquals(List.of("two"), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "t"}));
-		assertEquals(List.of("Alex"), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "x", "a"}));
-		assertEquals(List.of(), mode.tabComplete(steve.sender(), "mode", new String[] {"on", "x", "Alex", ""}));
-		assertEquals(List.of(), platform.command("plain").tabComplete(steve.sender(), "plain", new String[] {""}));
+		assertEquals(List.of("off", "on", "other"), platform.suggest("mode O", steve));
+		assertEquals(List.of("two"), platform.suggest("mode on t", steve));
+		// Steve's game knows who's online.
+		assertEquals(List.of(), platform.suggest("mode on x a", steve));
+		assertEquals(List.of(), platform.suggest("mode on x Alex ", steve));
+		assertEquals(List.of(), platform.suggest("plain ", steve));
+		assertEquals(List.of("w4"), platform.suggest("tell x a b w", steve));
 	}
 
 	@Test
@@ -287,9 +304,8 @@ class ScriptRuntimeTest extends RunningScriptTest {
 				""");
 		ScriptRuntime compiled = runtime(loader);
 		compiled.start(loader.loadClass("Test").asSubclass(Script.class));
-		Command fail = platform.command("fail");
-		fail.execute(FakeSender.console().sender(), "fail", new String[] {"x"});
-		fail.execute(FakeSender.console().sender(), "fail", new String[] {"5"});
+		platform.type("fail x", FakeSender.console());
+		platform.type("fail 5", FakeSender.console());
 		platform.fire(new TestEvent("no disk"));
 		assertEquals(List.of("Error in Test.java line 5 (/fail): NumberFormatException: For input string: \"x\"",
 				"[Test] got 5", "Error in Test.java line 9 (TestEvent): IOException: no disk"), platform.logged());
@@ -299,12 +315,11 @@ class ScriptRuntimeTest extends RunningScriptTest {
 	void aFailingCommandTellsWhoUsedIt() throws Throwable {
 		start(script -> script.command("pay", (sender, args) -> Integer.parseInt(args[0])));
 		FakeSender steve = FakeSender.player("Steve");
-		Command pay = platform.command("pay");
-		pay.execute(steve.sender(), "pay", new String[] {"5"});
+		platform.type("pay 5", steve);
 		assertEquals(List.of(), steve.messages());
 		// The second time the error itself is hidden, because it just showed.
-		pay.execute(steve.sender(), "pay", new String[] {"x"});
-		pay.execute(steve.sender(), "pay", new String[] {"x"});
+		platform.type("pay x", steve);
+		platform.type("pay x", steve);
 		assertEquals(List.of("Something went wrong with /pay.", "Something went wrong with /pay."), steve.messages());
 		assertEquals(NamedTextColor.RED, steve.received.getFirst().color());
 		assertEquals(1, platform.adminMessages.size());

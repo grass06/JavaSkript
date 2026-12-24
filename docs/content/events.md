@@ -154,7 +154,7 @@ Events that someone else cancelled arrive too. Check `isCancelled()` if you don'
 // Counts blocks, after everyone else had a chance to cancel it
 on(BlockBreakEvent.class, EventPriority.MONITOR, event -> {
 	if (event.isCancelled()) return;
-	vars.add("blocks." + event.getPlayer().getUniqueId(), 1);
+	vars.of(event.getPlayer()).add("blocks", 1);
 });
 ```
 

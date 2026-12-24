@@ -6,7 +6,7 @@ Complete scripts to copy: homes, warps, a shop, a sidebar and more.
 
 <!-- search: home sethome delhome homes teleport -->
 
-`/sethome`, `/home`, `/delhome` and `/homes`. Players can have more than one, like `/sethome mine`.
+`/home set`, `/home`, `/home delete` and `/home list`. Players can have more than one, like `/home set mine` and then `/home mine`.
 
 ```java
 public class Homes extends Script {
@@ -14,45 +14,41 @@ public class Homes extends Script {
 
 	@Override
 	public void load() {
-		playerCommand("sethome [name]", (player, args) -> {
+		playerCommand("home", "set [name]", (player, args) -> {
 			String home = homeName(args);
-			List<String> homes = vars.keys(homesOf(player));
+			List<String> homes = vars.of(player).keys("homes");
 			if (homes.size() >= MAX && !homes.contains(home)) {
 				send(player, "<red>You can't have more than " + MAX + " homes.");
 				return;
 			}
-			vars.set(homesOf(player) + "." + home, player.getLocation());
+			vars.of(player).set("homes." + home, player.getLocation());
 			send(player, "<green>Saved as " + home + ".");
 		});
 
-		playerCommand("home [name]", (player, args) -> {
-			Location home = vars.getLocation(homesOf(player) + "." + homeName(args));
+		playerCommand("home", "[name]", (player, args) -> {
+			Location home = vars.of(player).getLocation("homes." + homeName(args));
 			if (home == null) send(player, "<red>You have no home with that name.");
 			else player.teleportAsync(home);
 		}).tabComplete(this::suggestHomes);
 
-		playerCommand("delhome [name]", (player, args) -> {
-			vars.delete(homesOf(player) + "." + homeName(args));
+		playerCommand("home", "delete [name]", (player, args) -> {
+			vars.of(player).delete("homes." + homeName(args));
 			send(player, "<green>You don't have a home called " + homeName(args) + " anymore.");
 		}).tabComplete(this::suggestHomes);
 
-		playerCommand("homes", (player, args) -> {
-			String homes = String.join(", ", vars.keys(homesOf(player)));
+		playerCommand("home", "list", (player, args) -> {
+			String homes = String.join(", ", vars.of(player).keys("homes"));
 			send(player, "<gray>Your homes: <white>" + homes);
 		});
 	}
 
-	private String homesOf(Player player) {
-		return "homes." + player.getUniqueId();
-	}
-
 	// Only letters and numbers, because a dot in the name of a variable makes a level
-	private String homeName(String[] args) {
-		return args.length == 0 ? "home" : args[0].toLowerCase().replaceAll("\\W", "_");
+	private String homeName(Args args) {
+		return args.text("name", "home").toLowerCase().replaceAll("\\W", "_");
 	}
 
 	private List<String> suggestHomes(CommandSender sender, String[] args) {
-		return sender instanceof Player player ? vars.keys(homesOf(player)) : List.of();
+		return sender instanceof Player player ? vars.of(player).keys("homes") : List.of();
 	}
 }
 ```
@@ -61,44 +57,47 @@ public class Homes extends Script {
 
 <!-- search: warp setwarp delwarp teleport places list click -->
 
-`/setwarp` and `/delwarp` for admins, and `/warp` for everyone. `/warp` alone gives a list to click on.
+`/warp set` and `/warp delete` for admins, and `/warp` for everyone. `/warp` alone gives a list to click on.
 
 ```java
 public class Warps extends Script {
 	@Override
 	public void load() {
-		playerCommand("setwarp <name>", (player, args) -> {
-			if (!args[0].matches("\\w+")) {
+		playerCommand("warp", "set <name>", (player, args) -> {
+			String name = args.text("name").toLowerCase();
+			if (!name.matches("\\w+")) {
 				send(player, "<red>A name can only have letters and numbers in it.");
 				return;
 			}
-			vars.set("warps." + args[0].toLowerCase(), player.getLocation());
-			send(player, "<green>Everyone can use /warp " + args[0].toLowerCase() + " now.");
+			vars.set("warps." + name, player.getLocation());
+			send(player, "<green>Everyone can use /warp " + name + " now.");
 		}).permission("warps.set");
 
-		command("delwarp <warp>", (sender, args) -> {
-			if (!isWarp(args[0])) {
+		command("warp", "delete <name>", (sender, args) -> {
+			String name = args.text("name").toLowerCase();
+			if (!isWarp(name)) {
 				send(sender, "<red>There's no warp with that name.");
 				return;
 			}
-			vars.delete("warps." + args[0].toLowerCase());
+			vars.delete("warps." + name);
 			send(sender, "<green>Deleted.");
 		}).permission("warps.set").tabComplete((sender, args) -> vars.keys("warps"));
 
-		playerCommand("warp [name]", (player, args) -> {
-			if (args.length == 1 && isWarp(args[0])) {
-				player.teleportAsync(vars.getLocation("warps." + args[0].toLowerCase()));
+		playerCommand("warp", "[name]", (player, args) -> {
+			String warp = args.text("name", "").toLowerCase();
+			if (isWarp(warp)) {
+				player.teleportAsync(vars.getLocation("warps." + warp));
 				return;
 			}
 			send(player, "<gold>Warps <gray>(click on one)");
 			for (String name : vars.keys("warps")) {
 				send(player, "<gray>- <yellow><click:run_command:'/warp " + name + "'>" + name);
 			}
-		}).aliases("warps").tabComplete((sender, args) -> vars.keys("warps"));
+		}).tabComplete((sender, args) -> vars.keys("warps"));
 	}
 
 	private boolean isWarp(String name) {
-		return vars.keys("warps").contains(name.toLowerCase());
+		return vars.keys("warps").contains(name);
 	}
 }
 ```
@@ -166,8 +165,8 @@ public class Tpa extends Script {
 
 	@Override
 	public void load() {
-		playerCommand("tpa <player>", (player, args) -> {
-			Player to = player(args[0]);
+		playerCommand("tpa", "<player>", (player, args) -> {
+			Player to = args.player("player");
 			if (to == player) {
 				send(player, "<red>You're already there.");
 				return;
@@ -250,62 +249,57 @@ public class Rtp extends Script {
 
 ## Money.java
 
-<!-- search: economy balance pay baltop coins cash currency -->
+<!-- search: economy balance pay baltop coins cash currency placeholder -->
 
-`/balance`, `/pay`, `/baltop` and `/givemoney`. You start with $100, and get $5 for every monster.
+`/balance`, `/pay`, `/baltop` and `/givemoney`. You start with $100, and get $5 for every monster. Other plugins can show it with `%script_money%`.
 
 ```java
 public class Money extends Script {
 	@Override
 	public void load() {
+		placeholder("money", player -> vars.of(player).getLong("money"));
+
 		on(PlayerJoinEvent.class, event -> {
-			String money = moneyOf(event.getPlayer());
-			if (!vars.has(money)) vars.set(money, 100);
+			PlayerVariables own = vars.of(event.getPlayer());
+			if (!own.has("money")) own.set("money", 100);
 		});
 
 		on(EntityDeathEvent.class, event -> {
 			Player killer = event.getEntity().getKiller();
 			if (killer == null || !(event.getEntity() instanceof Monster)) return;
-			vars.add(moneyOf(killer), 5);
+			vars.of(killer).add("money", 5);
 			killer.sendActionBar(text("<gold>+$5"));
 		});
 
 		playerCommand("balance", (player, args) -> {
-			send(player, "<gray>You have <gold>$" + vars.getLong(moneyOf(player)));
+			send(player, "<gray>You have <gold>$" + vars.of(player).getLong("money"));
 		}).aliases("bal", "money");
 
-		playerCommand("pay <player> <amount>", (player, args) -> {
-			Player to = player(args[0]);
-			int amount = Integer.parseInt(args[1]);
-			if (vars.getLong(moneyOf(player)) < amount) {
+		playerCommand("pay", "<player> <amount>", (player, args) -> {
+			Player to = args.player("player");
+			int amount = args.number("amount");
+			if (vars.of(player).getLong("money") < amount) {
 				send(player, "<red>You don't have that much.");
 				return;
 			}
-			vars.add(moneyOf(player), -amount);
-			vars.add(moneyOf(to), amount);
+			vars.of(player).add("money", -amount);
+			vars.of(to).add("money", amount);
 			send(player, "<green>You gave " + to.getName() + " $" + amount + ".");
 			send(to, "<green>" + player.getName() + " gave you $" + amount + ".");
 		});
 
-		command("givemoney <player> <amount>", (sender, args) -> {
-			Player to = player(args[0]);
-			long now = vars.add(moneyOf(to), Integer.parseInt(args[1]));
+		command("givemoney", "<player> <amount>", (sender, args) -> {
+			Player to = args.player("player");
+			long now = vars.of(to).add("money", args.number("amount"));
 			send(sender, "<green>" + to.getName() + " has $" + now + " now.");
 		}).permission("money.give");
 
 		command("baltop", (sender, args) -> {
-			List<String> ids = vars.keys("money");
-			ids.sort(Comparator.comparing(id -> -vars.getLong("money." + id)));
 			send(sender, "<gold>The richest players:");
-			for (String id : ids.subList(0, Math.min(10, ids.size()))) {
-				String name = Bukkit.getOfflinePlayer(UUID.fromString(id)).getName();
-				send(sender, "<white>" + name + " <gray>$" + vars.getLong("money." + id));
+			for (TopPlayer top : vars.top("money", 10)) {
+				send(sender, "<gray>" + top.place() + ". <white>" + top.name() + " <gray>$" + top.value());
 			}
 		});
-	}
-
-	private String moneyOf(Player player) {
-		return "money." + player.getUniqueId();
 	}
 }
 ```
@@ -338,12 +332,11 @@ public class Shop extends Script {
 	}
 
 	private void buy(Player player, Offer offer) {
-		String money = "money." + player.getUniqueId();
-		if (vars.getLong(money) < offer.price()) {
+		if (vars.of(player).getLong("money") < offer.price()) {
 			send(player, "<red>You don't have $" + offer.price() + ".");
 			return;
 		}
-		long left = vars.add(money, -offer.price());
+		long left = vars.of(player).add("money", -offer.price());
 		player.give(ItemStack.of(offer.item(), offer.amount()));
 		send(player, "<green>Here you go! You have $" + left + " left.");
 	}
@@ -368,9 +361,9 @@ public class Kit extends Script {
 			send(player, "<green>Have fun!");
 		}).cooldown(hours(24));
 
-		command("resetkit <player>", (sender, args) -> {
-			resetCooldown("kit", player(args[0]));
-			send(sender, "<green>" + args[0] + " can use /kit again.");
+		command("resetkit", "<player>", (sender, args) -> {
+			resetCooldown("kit", args.player("player"));
+			send(sender, "<green>" + args.text("player") + " can use /kit again.");
 		}).permission("kit.reset");
 	}
 }
@@ -386,22 +379,22 @@ public class Kit extends Script {
 public class Msg extends Script {
 	@Override
 	public void load() {
-		playerCommand("msg <player> <message...>", (player, args) -> {
-			message(player, player(args[0]), args[1]);
+		playerCommand("msg", "<player> <message...>", (player, args) -> {
+			message(player, args.player("player"), args.text("message"));
 		}).aliases("tell", "w");
 
-		playerCommand("r <message...>", (player, args) -> {
-			UUID last = vars.get("-reply." + player.getUniqueId(), UUID.class);
+		playerCommand("r", "<message...>", (player, args) -> {
+			UUID last = vars.of(player).get("-reply", UUID.class);
 			Player to = last == null ? null : Bukkit.getPlayer(last);
 			if (to == null) send(player, "<red>There's nobody to answer.");
-			else message(player, to, args[0]);
+			else message(player, to, args.text("message"));
 		}).aliases("reply");
 	}
 
 	private void message(Player from, Player to, String message) {
 		send(from, "<gray>You to " + to.getName() + ": <white>" + escape(message));
 		send(to, "<gray>" + from.getName() + " to you: <white>" + escape(message));
-		vars.set("-reply." + to.getUniqueId(), from.getUniqueId());
+		vars.of(to).set("-reply", from.getUniqueId());
 	}
 }
 ```
@@ -488,25 +481,21 @@ public class Sidebar extends Script {
 		every(seconds(1), () -> players().forEach(this::update));
 
 		playerCommand("sidebar", (player, args) -> {
-			boolean off = !vars.getBoolean(offVariable(player));
-			vars.set(offVariable(player), off);
+			boolean off = !vars.of(player).getBoolean("sidebaroff");
+			vars.of(player).set("sidebaroff", off);
 			if (off) hideSidebar(player);
 			else update(player);
 		});
 	}
 
 	private void update(Player player) {
-		if (vars.getBoolean(offVariable(player))) return;
+		if (vars.of(player).getBoolean("sidebaroff")) return;
 		sidebar(player, "<gold><bold>My server",
 				"<gray>Hi <white>" + player.getName(),
 				"",
 				"<gray>Online: <green>" + players().size(),
 				"<gray>Kills: <green>" + player.getStatistic(Statistic.MOB_KILLS),
 				"<gray>Ping: <green>" + player.getPing() + " ms");
-	}
-
-	private String offVariable(Player player) {
-		return "sidebar.off." + player.getUniqueId();
 	}
 }
 ```
@@ -515,7 +504,7 @@ public class Sidebar extends Script {
 
 <!-- search: bossbar boss bar timer countdown restart event progress -->
 
-`/timer 90 Restart` shows everyone a bar that runs out in 90 seconds.
+`/timer 10m Restart` shows everyone a bar that runs out in 10 minutes.
 
 ```java
 public class EventTimer extends Script {
@@ -524,8 +513,8 @@ public class EventTimer extends Script {
 
 	@Override
 	public void load() {
-		command("timer <seconds:1..86400> <what happens then...>", (sender, args) -> {
-			start(Integer.parseInt(args[0]), args[1]);
+		command("timer", "<time> <what...>", (sender, args) -> {
+			start(args.time("time"), args.text("what"));
 		}).permission("timer.start");
 
 		on(PlayerJoinEvent.class, event -> {
@@ -538,12 +527,12 @@ public class EventTimer extends Script {
 		stop();
 	}
 
-	private void start(int length, String what) {
+	private void start(long length, String what) {
 		stop();
 		bar = BossBar.bossBar(text(""), 1, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
 		for (Player player : players()) player.showBossBar(bar);
 
-		long end = System.currentTimeMillis() + length * 1000L;
+		long end = System.currentTimeMillis() + length * 50; // A tick has 50 milliseconds
 		task = every(ticks(5), () -> {
 			long left = end - System.currentTimeMillis();
 			if (left <= 0) {
@@ -553,7 +542,7 @@ public class EventTimer extends Script {
 			}
 			String clock = String.format("%d:%02d", left / 60000, left / 1000 % 60);
 			bar.name(text("<yellow>" + escape(what) + " <white>" + clock));
-			bar.progress(left / (length * 1000f));
+			bar.progress(left / (length * 50f));
 		});
 	}
 
@@ -617,10 +606,9 @@ public class Parkour extends Script {
 		Long start = started.remove(player.getUniqueId());
 		if (start == null) return;
 		long time = System.currentTimeMillis() - start;
-		String name = "parkour." + player.getUniqueId();
-		long best = vars.getLong(name, Long.MAX_VALUE);
+		long best = vars.of(player).getLong("parkour", Long.MAX_VALUE);
 		if (time < best) {
-			vars.set(name, time);
+			vars.of(player).set("parkour", time);
 			broadcast("<gold>" + player.getName() + " has a new best time: " + format(time));
 		} else {
 			send(player, "<yellow>" + format(time) + " <gray>Your best is " + format(best) + ".");

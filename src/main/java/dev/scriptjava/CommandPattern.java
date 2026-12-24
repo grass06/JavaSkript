@@ -1,57 +1,64 @@
 package dev.scriptjava;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.bukkit.command.CommandSender;
 
-/** What comes after a command: {@code <player> <price:1..64> [reason...]}. What's in [ ] can be left out. */
+/**
+ * What comes after a command: {@code set <name> <price:1..64> [reason...]}. What's in [ ] can be left out, and what isn't
+ * in anything has to be typed like that.
+ */
 final class CommandPattern {
 	private static final Pattern PARTS = Pattern.compile("<([^<>]*)>|\\[([^\\[\\]]*)]|(\\S+)");
 	private static final Pattern NAME = Pattern.compile("[\\p{L}\\p{N}_' -]+");
 
 	/**
 	 * @param shown how players see it, like {@code <price>}
-	 * @param rest whether it's everything that's left of the line
+	 * @param type null for a word that has to be typed like that
 	 */
-	private record Argument(String shown, ArgumentType type, boolean optional, boolean rest) {}
-
-	private final List<Argument> arguments;
-
-	private CommandPattern(List<Argument> arguments) {
-		this.arguments = arguments;
-	}
-
-	/** @throws IllegalArgumentException when there's a mistake in it, and the message explains it */
-	static CommandPattern parse(String text) {
-		List<Argument> arguments = new ArrayList<>();
-		for (MatchResult part : PARTS.matcher(text).results().toList()) {
-			String other = part.group(3);
-			if (other != null) throw notInBrackets(other);
-			Argument argument = part.group(1) != null ? argument(part.group(1), '<', '>') : argument(part.group(2), '[', ']');
-			if (!arguments.isEmpty()) {
-				if (arguments.getLast().rest) throw new IllegalArgumentException("Only the last one can have ... in it.");
-				if (arguments.getLast().optional && !argument.optional) {
-					throw new IllegalArgumentException("What's in [ ] has to come last.");
-				}
-			}
-			arguments.add(argument);
+	record Part(String name, String shown, ArgumentType type, boolean optional) {
+		boolean isWord() {
+			return type == null;
 		}
-		return new CommandPattern(arguments);
 	}
 
-	private static IllegalArgumentException notInBrackets(String text) {
-		return new IllegalArgumentException(switch (text.charAt(0)) {
-			case '<' -> "The < has no >.";
-			case '[' -> "The [ has no ].";
-			default -> "Put < > or [ ] around '" + text + "'.";
-		});
+	final List<Part> parts;
+
+	private CommandPattern(List<Part> parts) {
+		this.parts = parts;
 	}
 
-	private static Argument argument(String inside, char open, char close) {
+	/**
+	 * @param byName whether the script gets the arguments by their names. Then no two can have the same
+	 * @throws IllegalArgumentException when there's a mistake in it, and the message explains it
+	 */
+	static CommandPattern parse(String text, boolean byName) {
+		List<Part> parts = new ArrayList<>();
+		for (MatchResult found : PARTS.matcher(text).results().toList()) {
+			Part part = found.group(1) != null ? argument(found.group(1), '<', '>', byName)
+					: found.group(2) != null ? argument(found.group(2), '[', ']', byName) : word(found.group(3));
+			if (!parts.isEmpty()) {
+				if (parts.getLast().type == ArgumentType.TEXT) throw new IllegalArgumentException("Only the last one can have ... in it.");
+				if (parts.getLast().optional && !part.optional) throw new IllegalArgumentException("What's in [ ] has to come last.");
+			}
+			if (byName && !part.isWord() && parts.stream().anyMatch(other -> !other.isWord() && other.name.equals(part.name))) {
+				throw new IllegalArgumentException("There are two called '" + part.name + "'. Give one another name, like <other:player>.");
+			}
+			parts.add(part);
+		}
+		return new CommandPattern(List.copyOf(parts));
+	}
+
+	private static Part word(String text) {
+		if (text.startsWith("<")) throw new IllegalArgumentException("The < has no >.");
+		if (text.startsWith("[")) throw new IllegalArgumentException("The [ has no ].");
+		if (!text.matches("[^<>\\[\\]]+")) throw new IllegalArgumentException("Put a space before the < or [ in '" + text + "'.");
+		return new Part(text, text, null, false);
+	}
+
+	private static Part argument(String inside, char open, char close, boolean byName) {
 		String text = inside.strip();
 		// Skript writes [<player>].
 		if (text.startsWith("<") && text.endsWith(">")) text = text.substring(1, text.length() - 1).strip();
@@ -61,8 +68,8 @@ final class CommandPattern {
 		if (rest) text = text.substring(0, text.length() - 3).strip();
 		int colon = text.indexOf(':');
 		String typeName = text.substring(colon + 1).strip();
-		ArgumentType type = ArgumentType.of(typeName);
-		if (type == null && colon >= 0) throw new IllegalArgumentException("'" + typeName + "' isn't a type. " + ArgumentType.ALL);
+		ArgumentType type = ArgumentType.of(typeName, byName);
+		if (type == null && colon >= 0) throw notAType(typeName, byName);
 		if (type != null && rest) throw new IllegalArgumentException("Only a name without a type can have ... in it.");
 
 		String name = colon >= 0 ? text.substring(0, colon).strip() : text;
@@ -71,58 +78,25 @@ final class CommandPattern {
 		}
 		// The choices say more than a name for them.
 		String shown = type instanceof ArgumentType.Choice ? typeName : name + (rest ? "..." : "");
-		return new Argument(open + shown + close, type == null ? ArgumentType.WORD : type, open == '[', rest);
+		if (type == null) type = rest ? ArgumentType.TEXT : ArgumentType.WORD;
+		return new Part(name, open + shown + close, type, open == '[');
+	}
+
+	private static IllegalArgumentException notAType(String name, boolean byName) {
+		if (!byName && ArgumentType.onlyByName(name) != null) {
+			return new IllegalArgumentException("'" + name + "' only works with the arguments in their own quotes, like"
+					+ " command(\"name\", \"<" + name + ">\", (sender, args) -> ...).");
+		}
+		return new IllegalArgumentException("'" + name + "' isn't a type. " + ArgumentType.allTypes(byName));
+	}
+
+	/** Without the words. */
+	List<Part> arguments() {
+		return parts.stream().filter(part -> !part.isWord()).toList();
 	}
 
 	/** How it's shown to players, without the types. */
 	String usage() {
-		return arguments.stream().map(Argument::shown).collect(Collectors.joining(" "));
-	}
-
-	/**
-	 * Checks what someone typed after the command.
-	 *
-	 * @param help says what they should have typed
-	 * @return the arguments how the script gets them, without the optional ones that are missing
-	 */
-	String[] check(String[] words, String help, CommandSender sender, Platform platform) throws Refusal {
-		List<String> args = new ArrayList<>();
-		int next = nextWord(words, 0);
-		for (Argument argument : arguments) {
-			if (next == words.length) {
-				if (argument.optional) break;
-				throw new Refusal(help);
-			}
-			if (argument.rest) {
-				args.add(String.join(" ", Arrays.copyOfRange(words, next, words.length)));
-				next = words.length;
-				break;
-			}
-			try {
-				args.add(argument.type.read(words[next], sender, platform));
-			} catch (Refusal refusal) {
-				throw new Refusal(refusal.getMessage() + " " + help);
-			}
-			next = nextWord(words, next + 1);
-		}
-		if (next < words.length) throw new Refusal(help);
-		return args.toArray(String[]::new);
-	}
-
-	/** Two spaces in a row make an empty word, so go on until there's one with something in it. */
-	private static int nextWord(String[] words, int from) {
-		int next = from;
-		while (next < words.length && words[next].isEmpty()) next++;
-		return next;
-	}
-
-	/**
-	 * @param words what's typed so far, the last one is still being typed
-	 * @return everything that fits there, or null when that can't be said
-	 */
-	List<String> suggest(String[] words, CommandSender sender, Platform platform) {
-		int before = (int) Arrays.stream(words, 0, words.length - 1).filter(word -> !word.isEmpty()).count();
-		if (before < arguments.size()) return arguments.get(before).type.suggest(sender, platform);
-		return !arguments.isEmpty() && arguments.getLast().rest ? null : List.of();
+		return parts.stream().map(Part::shown).collect(Collectors.joining(" "));
 	}
 }

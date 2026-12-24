@@ -8,28 +8,31 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.Consumer;
-import org.bukkit.Location;
-import org.bukkit.inventory.ItemStack;
+import java.util.stream.IntStream;
+import org.bukkit.OfflinePlayer;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
 
 /**
- * Values that all scripts share and that are still there after a reload or restart.
+ * Values that all scripts share and that are still there after a reload or restart. {@code vars.of(player)} has the ones
+ * of a player.
  *
- * <p>Names can have levels, split by dots: {@code vars.set("coins." + player.getUniqueId(), 10)} and then
- * {@code vars.keys("coins")} for every id. A name that starts with {@code -} is only kept in memory and can hold
- * anything. Other names can hold numbers, text, true/false, lists, maps, and Bukkit types like Location and ItemStack.
+ * <p>Names can have levels, split by dots: {@code vars.set("warps.spawn", location)} and then {@code vars.keys("warps")}
+ * for the names of all warps. A name that starts with {@code -} is only kept in memory and can hold anything. Other names
+ * can hold numbers, text, true/false, lists, maps, and Bukkit types like Location and ItemStack.
  *
  * <p>Reading a saved list, location or item gives you a copy. Set the variable again after changing it. It's safe to use
  * from other threads.
  */
-public final class Variables {
+public final class Variables extends AbstractVariables {
 	private static final String HEADER = "# The variables of all scripts. Only change this file while the server is off.\n";
 
 	/** Saved names have {@link PlainData}, the ones in memory have the value itself. */
@@ -39,7 +42,44 @@ public final class Variables {
 
 	Variables() {}
 
-	/** Sets a variable, and removes what was under that name. Setting it to null deletes it. */
+	/** The variables of one player: {@code vars.of(player).add("coins", 5)}. Every player has their own. */
+	public PlayerVariables of(OfflinePlayer player) {
+		return new PlayerVariables(this, player.getUniqueId());
+	}
+
+	/**
+	 * The players with the highest numbers in one of their own variables, the highest first:
+	 * {@code for (TopPlayer top : vars.top("coins", 10)) send(player, top.place() + ". " + top.name() + ": " + top.value())}.
+	 */
+	public List<TopPlayer> top(String name, int count) {
+		check(name);
+		List<Map.Entry<UUID, Number>> numbers = new ArrayList<>();
+		synchronized (this) {
+			for (String key : keys(firstPart(name))) {
+				UUID player = toId(key);
+				if (player != null && get(PlayerVariables.fullName(name, player)) instanceof Number number) {
+					numbers.add(Map.entry(player, number));
+				}
+			}
+		}
+		numbers.sort(Map.Entry.comparingByValue(
+				Comparator.comparingDouble(Number::doubleValue).thenComparingLong(Number::longValue).reversed()));
+		return IntStream.range(0, Math.min(count, numbers.size()))
+				.mapToObj(i -> new TopPlayer(i + 1, numbers.get(i).getKey(), numbers.get(i).getValue())).toList();
+	}
+
+	/** The id that's written like this, or null when it's something else. */
+	private static UUID toId(String text) {
+		try {
+			UUID id = UUID.fromString(text);
+			// It also understands 1-1-1-1-1.
+			return id.toString().equals(text) ? id : null;
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	@Override
 	public void set(String name, Object value) {
 		check(name);
 		Object stored = isMemoryOnly(name) ? value : PlainData.of(value, name);
@@ -48,17 +88,11 @@ public final class Variables {
 			return;
 		}
 		synchronized (this) {
-			boolean changed = !below(name).isEmpty();
-			below(name).clear();
-			for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
-				changed |= values.remove(name.substring(0, dot)) != null;
-			}
-			changed |= !stored.equals(values.put(name, stored));
-			if (changed && !isMemoryOnly(name)) dirty = true;
+			if (!stored.equals(values.put(name, stored)) && !isMemoryOnly(name)) dirty = true;
 		}
 	}
 
-	/** Deletes a variable and everything under it: deleting "coins" also deletes "coins.steve". */
+	@Override
 	public synchronized void delete(String name) {
 		check(name);
 		boolean changed = values.remove(name) != null || !below(name).isEmpty();
@@ -66,13 +100,13 @@ public final class Variables {
 		if (changed && !isMemoryOnly(name)) dirty = true;
 	}
 
-	/** Whether the variable is set, or something under it is. */
+	@Override
 	public synchronized boolean has(String name) {
 		check(name);
 		return values.containsKey(name) || !below(name).isEmpty();
 	}
 
-	/** The names one level under this one: with "coins.steve" and "coins.alex" set, "coins" gives alex and steve. */
+	@Override
 	public synchronized List<String> keys(String name) {
 		check(name);
 		int start = name.length() + 1;
@@ -84,7 +118,7 @@ public final class Variables {
 		return new ArrayList<>(keys);
 	}
 
-	/** The variable's value, or null when it isn't set. */
+	@Override
 	public Object get(String name) {
 		check(name);
 		Object stored;
@@ -94,7 +128,7 @@ public final class Variables {
 		return isMemoryOnly(name) ? stored : PlainData.toValue(stored);
 	}
 
-	/** The variable's value, or null when it isn't set. It's an error when it holds another type. */
+	@Override
 	public <T> T get(String name, Class<T> type) {
 		Object value = get(name);
 		if (value == null) return null;
@@ -103,52 +137,7 @@ public final class Variables {
 		return type.cast(converted);
 	}
 
-	public int getInt(String name) {
-		return getInt(name, 0);
-	}
-
-	/** @param fallback what to return when the variable isn't set */
-	public int getInt(String name, int fallback) {
-		Integer value = get(name, Integer.class);
-		return value == null ? fallback : value;
-	}
-
-	public long getLong(String name) {
-		return getLong(name, 0);
-	}
-
-	/** @param fallback what to return when the variable isn't set */
-	public long getLong(String name, long fallback) {
-		Long value = get(name, Long.class);
-		return value == null ? fallback : value;
-	}
-
-	public double getDouble(String name) {
-		return getDouble(name, 0);
-	}
-
-	/** @param fallback what to return when the variable isn't set */
-	public double getDouble(String name, double fallback) {
-		Double value = get(name, Double.class);
-		return value == null ? fallback : value;
-	}
-
-	public boolean getBoolean(String name) {
-		return getBoolean(name, false);
-	}
-
-	/** @param fallback what to return when the variable isn't set */
-	public boolean getBoolean(String name, boolean fallback) {
-		Boolean value = get(name, Boolean.class);
-		return value == null ? fallback : value;
-	}
-
-	/** The variable's text, or null when it isn't set. */
-	public String getString(String name) {
-		return getString(name, null);
-	}
-
-	/** @param fallback what to return when the variable isn't set */
+	@Override
 	public String getString(String name, String fallback) {
 		Object value = get(name);
 		if (value == null) return fallback;
@@ -156,24 +145,7 @@ public final class Variables {
 		throw wrongType(name, value, String.class);
 	}
 
-	/** The location, or null when it isn't set or its world isn't loaded. */
-	public Location getLocation(String name) {
-		return get(name, Location.class);
-	}
-
-	/** The item, or null when it isn't set. */
-	public ItemStack getItemStack(String name) {
-		return get(name, ItemStack.class);
-	}
-
-	/** The list, or an empty one when it isn't set. */
-	@SuppressWarnings("unchecked")
-	public <T> List<T> getList(String name) {
-		List<T> value = get(name, List.class);
-		return value == null ? new ArrayList<>() : value;
-	}
-
-	/** Adds to a number, counting from 0 when it isn't set. Returns the new total, rounded down if it has decimals. */
+	@Override
 	public synchronized long add(String name, long amount) {
 		Number old = get(name, Number.class);
 		if (old == null || isWhole(old)) {
@@ -184,7 +156,7 @@ public final class Variables {
 		return (long) Math.floor(add(name, (double) amount));
 	}
 
-	/** Adds to a number, counting from 0 when it isn't set. Returns the new total. */
+	@Override
 	public synchronized double add(String name, double amount) {
 		double total = getDouble(name) + amount;
 		set(name, total);
@@ -273,7 +245,13 @@ public final class Variables {
 		return name.startsWith("-");
 	}
 
-	private static void check(String name) {
+	/** The part before the first dot. */
+	static String firstPart(String name) {
+		int dot = name.indexOf('.');
+		return dot < 0 ? name : name.substring(0, dot);
+	}
+
+	static void check(String name) {
 		if (name.isEmpty() || name.startsWith(".") || name.endsWith(".") || name.contains("..")) {
 			throw new IllegalArgumentException(
 					"'" + name + "' isn't a variable name. Put something before and after every dot.");

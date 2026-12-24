@@ -93,11 +93,11 @@ Code for more than one script goes in the folder `plugins/script.java/shared`. T
 ```java shared/Coins.java
 public class Coins {
 	public static int of(Player player) {
-		return vars.getInt("coins." + player.getUniqueId());
+		return vars.of(player).getInt("coins");
 	}
 
 	public static void give(Player player, int amount) {
-		vars.add("coins." + player.getUniqueId(), amount);
+		vars.of(player).add("coins", amount);
 		send(player, "<gold>+" + amount + " coins");
 	}
 
@@ -107,7 +107,7 @@ public class Coins {
 			send(player, "<red>You need " + missing + " more coins.");
 			return false;
 		}
-		vars.add("coins." + player.getUniqueId(), -price);
+		vars.of(player).add("coins", -price);
 		return true;
 	}
 }

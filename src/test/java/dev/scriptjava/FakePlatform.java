@@ -1,16 +1,30 @@
 package dev.scriptjava;
 
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.tree.CommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.argument.resolvers.ArgumentResolver;
+import io.papermc.paper.math.Position;
+import java.lang.reflect.Proxy;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
-import org.bukkit.command.Command;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -80,9 +94,30 @@ final class FakePlatform implements Platform {
 		}
 	}
 
+	static final class KnownCommands extends LinkedHashMap<String, CommandNode<CommandSourceStack>> implements CommandNames.Known {
+		@Override
+		public CommandNode<CommandSourceStack> get(String name) {
+			return super.get(name);
+		}
+
+		@Override
+		public void put(CommandNode<CommandSourceStack> command) {
+			put(command.getName(), command);
+		}
+
+		@Override
+		public void remove(String name) {
+			super.remove(name);
+		}
+	}
+
 	final Map<Player, FakeBoard> boards = new HashMap<>();
 	final List<Listening> listeners = new ArrayList<>();
-	final List<Command> commands = new ArrayList<>();
+	final List<CommandTree> commands = new ArrayList<>();
+	private final KnownCommands known = new KnownCommands();
+	private final CommandNames commandNames = new CommandNames(known);
+	/** What selectors find, like "@e". */
+	final Map<String, List<? extends Entity>> selectors = new HashMap<>();
 	final List<FakeTask> tasks = new ArrayList<>();
 	final List<Log> logs = new ArrayList<>();
 	final List<String> adminMessages = new ArrayList<>();
@@ -126,8 +161,55 @@ final class FakePlatform implements Platform {
 		while (!waiting.isEmpty()) waiting.pollLast().run();
 	}
 
-	Command command(String name) {
-		return commands.stream().filter(command -> command.getName().equals(name)).findFirst().orElse(null);
+	/** Null when no script has a command with this name. */
+	CommandTree command(String name) {
+		return commands.stream().filter(command -> command.name.equals(name)).findFirst().orElse(null);
+	}
+
+	/** Does what the server does when someone uses a command. */
+	void type(String line, FakeSender who) {
+		type(line, who.source());
+	}
+
+	void type(String line, FakeSender.Source source) {
+		try {
+			dispatcher().execute(line, source);
+		} catch (CommandSyntaxException error) {
+			String text = error.getRawMessage().getString();
+			if (error.getContext() != null) {
+				String help = commandNames.help(line, source);
+				text = help != null ? help : text + "\n" + error.getContext();
+			}
+			source.getSender().sendMessage(Component.text(text, NamedTextColor.RED));
+		}
+	}
+
+	/** Whether another plugin can run this. When not, it gets an exception. */
+	boolean accepts(String line, FakeSender who) {
+		return !dispatcher().parse(line, who.source()).getReader().canRead();
+	}
+
+	/** What the server suggests. The game of a player knows some things without asking, and those aren't in here. */
+	List<String> suggest(String line, FakeSender who) {
+		CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
+		return dispatcher.getCompletionSuggestions(dispatcher.parse(line, who.source())).join().getList().stream()
+				.map(Suggestion::getText).toList();
+	}
+
+	private CommandDispatcher<CommandSourceStack> dispatcher() {
+		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
+		known.values().forEach(dispatcher.getRoot()::addChild);
+		return dispatcher;
+	}
+
+	static World fakeWorld(String name) {
+		return (World) Proxy.newProxyInstance(FakePlatform.class.getClassLoader(), new Class<?>[] {World.class}, (proxy, method, args) ->
+				switch (method.getName()) {
+					case "getName", "toString" -> name;
+					case "hashCode" -> name.hashCode();
+					case "equals" -> args[0] instanceof World other && other.getName().equals(name);
+					default -> throw new UnsupportedOperationException(method.toString());
+				});
 	}
 
 	List<String> logged() {
@@ -146,13 +228,40 @@ final class FakePlatform implements Platform {
 	}
 
 	@Override
-	public void registerCommand(Command command) {
+	public void registerCommand(CommandTree command) {
 		commands.add(command);
+		commandNames.take(command);
 	}
 
 	@Override
-	public void unregisterCommand(Command command) {
+	public void unregisterCommand(CommandTree command) {
 		commands.remove(command);
+		commandNames.giveBack(command);
+	}
+
+	@Override
+	public ArgumentType<?> minecraftType(MinecraftType type) {
+		return switch (type) {
+			case PLAYER, PLAYERS, ENTITY, ENTITIES -> (ArgumentType<ArgumentResolver<?>>) typed -> {
+				List<? extends Entity> found = selectors.getOrDefault(readWord(typed), List.of());
+				return (ArgumentResolver<List<? extends Entity>>) source -> found;
+			};
+			case LOCATION -> (ArgumentType<ArgumentResolver<?>>) typed -> {
+				double x = typed.readDouble();
+				typed.expect(' ');
+				double y = typed.readDouble();
+				typed.expect(' ');
+				Position position = Position.fine(x, y, typed.readDouble());
+				return (ArgumentResolver<Position>) source -> position;
+			};
+			case ITEM, WORD -> StringArgumentType.word();
+		};
+	}
+
+	private static String readWord(StringReader typed) {
+		int start = typed.getCursor();
+		while (typed.canRead() && typed.peek() != ' ') typed.skip();
+		return typed.getString().substring(start, typed.getCursor());
 	}
 
 	@Override
@@ -206,6 +315,11 @@ final class FakePlatform implements Platform {
 	@Override
 	public List<String> worldNames() {
 		return List.copyOf(worlds);
+	}
+
+	@Override
+	public World world(String name) {
+		return fakeWorld(name);
 	}
 
 	@Override
