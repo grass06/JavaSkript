@@ -54,7 +54,7 @@ function Site(): ReactElement {
 			<a className="fixed top-0 left-0 z-60 -translate-y-full border bg-panel px-3 py-1 text-white focus:translate-y-0" href="#content">Skip the list</a>
 			<div className="middle-[1404px] min-[1404px]:border-x">
 				<Header onSearch={search} topic={topic} />
-				<div className="lg:grid lg:grid-cols-[344px_minmax(0,1fr)]">
+				<div className="lg:grid lg:grid-cols-[348px_minmax(0,1fr)]">
 					<aside className="sticky top-11 h-[calc(100dvh-44px)] border-r max-lg:hidden" data-list>
 						<TopicList onSearch={search} topic={topic} />
 					</aside>

@@ -58,5 +58,5 @@ export function Previews(): ReactElement {
 
 /** Like a file in a folder: "events/cancel". */
 export function TopicName({ topic }: { topic: Topic }): ReactElement {
-	return <span className="text-white"><span className="text-faint">{topic.group}/</span>{topic.name}</span>;
+	return <span className="text-white wrap-anywhere"><span className="text-faint">{topic.group}/</span>{topic.name}</span>;
 }

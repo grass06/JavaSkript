@@ -1,17 +1,21 @@
 @import "tailwindcss";
 
 @font-face {
-	font-family: Minecraft;
-	src: url("/fonts/Minecraft.otf") format("opentype");
+	font-family: Monocraft;
+	src: url("/fonts/Monocraft.woff2") format("woff2");
 	font-display: block;
+	/* The same line on every system, and at a whole pixel */
+	ascent-override: 88.8889%;
+	descent-override: 11.1111%;
+	line-gap-override: 0%;
 }
 
 @theme {
 	--*: initial;
 
 	/* A pixel of this font is 2 px wide at 18 px. It's only sharp at 18, 36 and 54 px, and at whole pixels. */
-	--font-sans: Minecraft, monospace;
-	--font-mono: Minecraft, monospace;
+	--font-sans: Monocraft, monospace;
+	--font-mono: Monocraft, monospace;
 	--default-font-family: var(--font-sans);
 	--default-mono-font-family: var(--font-mono);
 	--text-base: 18px;
@@ -83,6 +87,8 @@
 		-webkit-text-size-adjust: none;
 		text-size-adjust: none;
 		font-synthesis: none;
+		/* This font can make one sign of -> or !=, but code should look like it's typed */
+		font-variant-ligatures: none;
 	}
 
 	body {

@@ -37,7 +37,7 @@ function Search({ onPick }: { onPick: () => void }): ReactElement {
 			<CommandList className="not-empty:border-t">
 				{(result: Result) => (
 					<CommandItem key={result.topic.path} onClick={onPick} render={<Link to={result.topic.path} />} value={result}>
-						<span className="truncate text-white sm:w-80 sm:shrink-0"><span className="text-faint"><Marked query={query} text={`${result.topic.group}/`} /></span><Marked query={query} text={result.topic.name} /></span>
+						<span className="truncate text-white sm:w-96 sm:shrink-0"><span className="text-faint"><Marked query={query} text={`${result.topic.group}/`} /></span><Marked query={query} text={result.topic.name} /></span>
 						<span className="truncate text-faint max-sm:hidden"><Marked query={query} text={result.line} /></span>
 					</CommandItem>
 				)}

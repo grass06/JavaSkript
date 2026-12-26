@@ -58,11 +58,11 @@ function Names({ items }: { items: string[][] }): ReactElement {
 function OneTable({ table: { head, rows } }: { table: Table }): ReactElement {
 	return (
 		<div className="@container my-4 border">
-			<table className="w-full max-sm:block">
-				<thead className="max-sm:hidden">
+			<table className="w-full @max-[840px]:block">
+				<thead className="@max-[840px]:hidden">
 					<tr className="border-b bg-panel">{head.map((cell, index) => <th className="px-3 py-1 text-left font-normal text-muted" key={index}><RichText parts={cell} /></th>)}</tr>
 				</thead>
-				<Rows first="sm:w-1 sm:pr-6 [&>div]:sm:w-max [&>div]:sm:max-w-[round(down,62cqw,1px)]" rows={rows} lines />
+				<Rows first="@min-[840px]:w-1 @min-[840px]:pr-6 [&>div]:@min-[840px]:w-max [&>div]:@min-[840px]:max-w-[round(down,55cqw,1px)]" rows={rows} lines />
 			</table>
 		</div>
 	);
@@ -72,13 +72,13 @@ function OneTable({ table: { head, rows } }: { table: Table }): ReactElement {
 function Tables({ tables }: { tables: Table[] }): ReactElement {
 	const names = tables.map(table => plain(table.head[0]!));
 	return (
-		<div className="my-4">
+		<div className="@container my-4">
 			<Accordion defaultValue={names}>
 				{tables.map((table, index) => (
 					<AccordionItem key={index} value={names[index]}>
 						<AccordionTrigger>{names[index]}</AccordionTrigger>
 						<AccordionPanel>
-							<table className="my-1 w-full max-sm:block"><Rows first="sm:w-90" rows={table.rows} /></table>
+							<table className="my-1 w-full @max-[840px]:block"><Rows first="@min-[840px]:w-90" rows={table.rows} /></table>
 						</AccordionPanel>
 					</AccordionItem>
 				))}
@@ -87,13 +87,13 @@ function Tables({ tables }: { tables: Table[] }): ReactElement {
 	);
 }
 
-/** On a phone the cells of a row are below each other. */
+/** Without enough room for columns, like on a phone, the cells of a row are below each other. */
 function Rows({ rows, first, lines }: { rows: Text[][][]; first: string; lines?: boolean }): ReactElement {
 	return (
-		<tbody className="max-sm:block">
+		<tbody className="@max-[840px]:block">
 			{rows.map((row, index) => (
-				<tr className={cn("transition-colors duration-100 hover:bg-panel max-sm:block max-sm:py-1", lines && "not-first:border-t")} key={index}>
-					{row.map((cell, index) => <td className={cn("px-3 align-top wrap-break-word max-sm:block", lines && "sm:py-1", index === 0 && first, index === 0 && "[&>div>code]:bg-transparent [&>div>code]:p-0")} key={index}><div><RichText parts={cell} /></div></td>)}
+				<tr className={cn("transition-colors duration-100 hover:bg-panel @max-[840px]:block @max-[840px]:py-1", lines && "not-first:border-t")} key={index}>
+					{row.map((cell, index) => <td className={cn("px-3 align-top wrap-break-word @max-[840px]:block", lines && "@min-[840px]:py-1", index === 0 && first, index === 0 && "[&>div>code]:bg-transparent [&>div>code]:p-0")} key={index}><div><RichText parts={cell} /></div></td>)}
 				</tr>
 			))}
 		</tbody>

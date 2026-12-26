@@ -60,7 +60,7 @@ export function TopicList({ topic, onSearch, onPick }: { topic: Topic | undefine
 										<li key={topic.path}>
 											<Link
 												aria-current={row !== undefined && topic === shown ? "page" : undefined}
-												className="relative block h-7 truncate pr-3.5 pl-11 text-white transition-colors duration-100 not-aria-[current]:hover:bg-panel focus-visible:-outline-offset-2"
+												className="relative block h-7 truncate pr-3.5 pl-11 text-white max-lg:pr-1 transition-colors duration-100 not-aria-[current]:hover:bg-panel focus-visible:-outline-offset-2"
 												onClick={onPick}
 												to={topic.path}
 											>

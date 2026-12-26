@@ -43,6 +43,8 @@ const SHOWN = Object.entries({
 	timer: "/time/every",
 	variable: "/variables/set-and-get",
 	menu: "/items/chest-menu",
+	mob: "/world/your-own-mob",
+	area: "/world/areas",
 }).map(([name, path]) => {
 	const topic = topicAt(path), example = topic?.blocks.find(block => block.type === "example");
 	if (!topic || !example?.part) throw new Error(`The first page can't show an example from ${path}`);
@@ -52,7 +54,7 @@ const SHOWN = Object.entries({
 export function HomePage(): ReactElement {
 	return (
 		<>
-			<h1 className="text-xl text-accent max-[342px]:text-lg">script.java</h1>
+			<h1 className="text-xl text-accent max-[424px]:text-lg">script.java</h1>
 			<p className="my-3 max-w-220">
 				Scripts for your Minecraft server, written in Java. Save a <Code text=".java" /> file in a folder, and it runs. You don't have to build anything or restart the server.
 			</p>
@@ -74,7 +76,7 @@ export function HomePage(): ReactElement {
 						</div>
 						<ul className="py-1">
 							{group.topics.map(topic => (
-								<li key={topic.path}><Link className="block truncate border-l-4 border-transparent px-2 text-white transition-colors duration-100 hover:border-accent hover:bg-selected" to={topic.path}>{topic.name}</Link></li>
+								<li key={topic.path}><Link className="block border-l-4 border-transparent pr-2 pl-6 -indent-4 text-white transition-colors duration-100 hover:border-accent hover:bg-selected" to={topic.path}>{topic.name}</Link></li>
 							))}
 						</ul>
 					</section>
@@ -120,7 +122,7 @@ export function Footer({ topic }: { topic: Topic | undefined }): ReactElement {
 			{topic && <p>Is something wrong or missing? <TextLink to={`${GITHUB}/edit/main/docs/content/${topic.group}.md`}>Change this page</TextLink> on GitHub.</p>}
 			<p>script.java is made by <TextLink to="https://github.com/grass06">grass06</TextLink>. It isn't an official Minecraft product, and it's not approved by or connected with Mojang or Microsoft.</p>
 			<p>
-				The font is <TextLink to="https://github.com/IdreesInc/Minecraft-Font">Minecraft by Idrees Hassan</TextLink>, under the <TextLink to={`${import.meta.env.BASE_URL}fonts/LICENSE.txt`}>SIL Open Font License</TextLink>. It's changed a little here, so the letters stay sharp. Things on this page move thanks to <TextLink to="https://coss.com/ui">coss ui</TextLink> and <TextLink to="https://base-ui.com">Base UI</TextLink>, and these are <TextLink to={`${import.meta.env.BASE_URL}licenses.txt`}>all licenses</TextLink>.
+				The font is <TextLink to="https://github.com/IdreesInc/Monocraft">Monocraft by Idrees Hassan</TextLink>, under the <TextLink to={`${import.meta.env.BASE_URL}fonts/LICENSE.txt`}>SIL Open Font License</TextLink>. Things on this page move thanks to <TextLink to="https://coss.com/ui">coss ui</TextLink> and <TextLink to="https://base-ui.com">Base UI</TextLink>, and these are <TextLink to={`${import.meta.env.BASE_URL}licenses.txt`}>all licenses</TextLink>.
 			</p>
 		</footer>
 	);

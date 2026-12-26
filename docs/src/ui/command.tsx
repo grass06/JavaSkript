@@ -15,7 +15,7 @@ export function CommandDialogPopup({ children, ...props }: Dialog.Popup.Props): 
 			<Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
 			<Dialog.Viewport className="fixed inset-0 z-50 px-3 py-[max(12px,round(down,10dvh,1px))]">
 				<Dialog.Popup
-					className="middle-[760px] flex max-h-full min-h-0 flex-col border bg-background transition-[scale,opacity,translate] duration-200 ease-in-out outline-none data-ending-style:-translate-y-2 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:-translate-y-2 data-starting-style:scale-98 data-starting-style:opacity-0"
+					className="middle-[860px] flex max-h-full min-h-0 flex-col border bg-background transition-[scale,opacity,translate] duration-200 ease-in-out outline-none data-ending-style:-translate-y-2 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:-translate-y-2 data-starting-style:scale-98 data-starting-style:opacity-0"
 					{...props}
 				>
 					{children}
