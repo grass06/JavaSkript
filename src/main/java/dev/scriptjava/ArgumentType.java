@@ -13,11 +13,14 @@ import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -95,6 +98,7 @@ interface ArgumentType {
 	static ArgumentType onlyByName(String name) {
 		return switch (name) {
 			case "players" -> new Players();
+			case "offlineplayer" -> new KnownPlayer();
 			case "entity" -> new Selected(MinecraftType.ENTITY);
 			case "entities", "targets" -> new Selected(MinecraftType.ENTITIES);
 			case "location" -> new Place();
@@ -105,7 +109,7 @@ interface ArgumentType {
 	}
 
 	static String allTypes(boolean byName) {
-		return "Use player, " + (byName ? "players, entity, entities, " : "") + "amount, number, decimal, item, world, "
+		return "Use player, " + (byName ? "players, offlineplayer, entity, entities, " : "") + "amount, number, decimal, item, world, "
 				+ (byName ? "location, vector, time, " : "") + "a range like 1..64, or choices like on|off.";
 	}
 
@@ -115,7 +119,7 @@ interface ArgumentType {
 		return typed.getString().substring(start, typed.getCursor());
 	}
 
-	private static String find(List<String> names, String typed, String problem) throws Refusal {
+	private static String find(List<String> names, String typed, Component problem) throws Refusal {
 		for (String name : names) if (name.equalsIgnoreCase(typed)) return name;
 		throw new Refusal(problem);
 	}
@@ -123,7 +127,7 @@ interface ArgumentType {
 	private static Player findPlayer(String typed, Object source, Platform platform) throws Refusal {
 		List<Player> players = source instanceof CommandSourceStack who ? platform.playersSeenBy(who.getSender()) : platform.players();
 		for (Player player : players) if (player.getName().equalsIgnoreCase(typed)) return player;
-		throw new Refusal(typed + " isn't online.");
+		throw new Refusal(Texts.NOT_ONLINE.with("word", typed));
 	}
 
 	/** Lets Minecraft read it, like the selector @e[type=cow]. */
@@ -135,7 +139,10 @@ interface ArgumentType {
 		return who -> {
 			List<?> found = List.copyOf((List<?>) selector.resolve(who));
 			// Minecraft only says this itself when it had to be one.
-			if (found.isEmpty()) throw new Refusal(type == MinecraftType.PLAYERS ? "No player was found" : "No entity was found");
+			if (found.isEmpty()) {
+				throw new Refusal(type == MinecraftType.PLAYERS ? Component.translatable("argument.entity.notfound.player", "No player was found")
+						: Component.translatable("argument.entity.notfound.entity", "No entity was found"));
+			}
 			return switch (type) {
 				case PLAYER -> new Value(((Player) found.getFirst()).getName(), found.getFirst());
 				case ENTITY -> new Value(text, found.getFirst());
@@ -154,7 +161,7 @@ interface ArgumentType {
 			try {
 				return read(readWord(typed), source, platform);
 			} catch (Refusal refusal) {
-				throw new Refusal(refusal.getRawMessage().getString(), typed);
+				throw new Refusal(refusal.reason, typed);
 			}
 		}
 
@@ -225,6 +232,37 @@ interface ArgumentType {
 		@Override
 		public String getter() {
 			return "player";
+		}
+	}
+
+	/** Someone who was here before, and may be gone now. */
+	record KnownPlayer() implements OneWord {
+		@Override
+		public Typed read(StringReader typed, Object source, Platform platform) throws CommandSyntaxException {
+			if (typed.canRead() && typed.peek() == '@') return readSelector(MinecraftType.PLAYER, typed, source, platform);
+			return OneWord.super.read(typed, source, platform);
+		}
+
+		@Override
+		public Value read(String word, Object source, Platform platform) throws Refusal {
+			OfflinePlayer player = platform.knownPlayer(word);
+			if (player == null) throw new Refusal(Texts.NEVER_HERE.with("word", word));
+			return new Value(player.getName(), player);
+		}
+
+		@Override
+		public com.mojang.brigadier.arguments.ArgumentType<?> forGame(Platform platform, boolean last) {
+			return platform.minecraftType(MinecraftType.PLAYER);
+		}
+
+		@Override
+		public boolean gameSuggests() {
+			return true;
+		}
+
+		@Override
+		public String getter() {
+			return "offlinePlayer";
 		}
 	}
 
@@ -325,7 +363,7 @@ interface ArgumentType {
 			Matcher vector = VECTOR.matcher(typed.getString()).region(typed.getCursor(), typed.getTotalLength());
 			if (!vector.lookingAt()) {
 				readWord(typed);
-				throw new Refusal("Write three numbers, like 0,10,0.", typed);
+				throw new Refusal(Texts.NO_DIRECTION.with(), typed);
 			}
 			typed.setCursor(vector.end());
 			double[] numbers = Stream.of(vector.group().split("[\\[\\],\\s]+")).filter(number -> !number.isEmpty())
@@ -357,11 +395,17 @@ interface ArgumentType {
 
 		@Override
 		public Value read(String word, Object source, Platform platform) throws Refusal {
-			String text = word.toLowerCase(Locale.ROOT);
-			if (!text.matches("(?:" + PART + ")++")) throw new Refusal("Write a time like 10s, 5m, 2h or 1d.");
-			double ticks = PART.matcher(text).results()
-					.mapToDouble(part -> Double.parseDouble(part.group(1)) * ticksOf(part.group(2))).sum();
-			return new Value(word, Math.round(ticks));
+			OptionalLong ticks = ticksIn(word);
+			if (ticks.isEmpty()) throw new Refusal(Texts.NO_TIME.with());
+			return new Value(word, ticks.getAsLong());
+		}
+
+		/** Empty when it isn't a time. */
+		static OptionalLong ticksIn(String written) {
+			String text = written.toLowerCase(Locale.ROOT);
+			if (!text.matches("(?:" + PART + ")++")) return OptionalLong.empty();
+			return OptionalLong.of(Math.round(PART.matcher(text).results()
+					.mapToDouble(part -> Double.parseDouble(part.group(1)) * ticksOf(part.group(2))).sum()));
 		}
 
 		private static long ticksOf(String unit) {
@@ -389,7 +433,7 @@ interface ArgumentType {
 	record WorldName() implements OneWord {
 		@Override
 		public Value read(String word, Object source, Platform platform) throws Refusal {
-			String name = find(platform.worldNames(), word, "There's no world called " + word + ".");
+			String name = find(platform.worldNames(), word, Texts.NO_WORLD.with("word", word));
 			return new Value(name, platform.world(name));
 		}
 
@@ -409,7 +453,7 @@ interface ArgumentType {
 		@Override
 		public Value read(String word, Object source, Platform platform) throws Refusal {
 			String typed = word.toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", "");
-			String name = find(platform.itemNames(), typed, word + " isn't an item.").toUpperCase(Locale.ROOT);
+			String name = find(platform.itemNames(), typed, Texts.NO_ITEM.with("word", word)).toUpperCase(Locale.ROOT);
 			return new Value(name, Material.valueOf(name));
 		}
 
@@ -442,7 +486,7 @@ interface ArgumentType {
 
 		@Override
 		public Value read(String word, Object source, Platform platform) throws Refusal {
-			String choice = find(choices, word, word + " isn't " + Plural.list(choices, "or") + ".");
+			String choice = find(choices, word, Texts.NO_CHOICE.with("word", word, "choices", Plural.list(choices, Texts.OR.word())));
 			return new Value(choice, choice);
 		}
 
@@ -497,11 +541,11 @@ interface ArgumentType {
 		@Override
 		public Value read(String word, Object source, Platform platform) throws Refusal {
 			if (!word.matches("[+-]?" + (whole ? "\\d++" : DECIMAL))) {
-				throw new Refusal(word + (whole ? " isn't a whole number." : " isn't a number."));
+				throw new Refusal((whole ? Texts.NO_WHOLE_NUMBER : Texts.NO_NUMBER).with("word", word));
 			}
 			BigDecimal number = new BigDecimal(word);
-			if (number.compareTo(min) < 0) throw new Refusal(word + " is too low, the lowest is " + min.toPlainString() + ".");
-			if (number.compareTo(max) > 0) throw new Refusal(word + " is too high, the highest is " + max.toPlainString() + ".");
+			if (number.compareTo(min) < 0) throw new Refusal(Texts.TOO_LOW.with("word", word, "lowest", min.toPlainString()));
+			if (number.compareTo(max) > 0) throw new Refusal(Texts.TOO_HIGH.with("word", word, "highest", max.toPlainString()));
 			return new Value(number.toPlainString(), fitsInt() ? number.intValueExact() : number);
 		}
 

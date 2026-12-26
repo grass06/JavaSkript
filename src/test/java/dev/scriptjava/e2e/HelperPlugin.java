@@ -61,6 +61,19 @@ final class HelperPlugin {
 		write(plugins.resolve("E2EPaperHelper.jar"), "E2EPaperHelper", PAPER_PLUGIN, "paper-plugin.yml", PAPER_PLUGIN_YML);
 	}
 
+	/** Not a plugin, only code that scripts can use. */
+	static void writeLibraryTo(Path folder) throws IOException {
+		write(folder.resolve("E2ELibrary.jar"), "Greeter", """
+				package e2e.library;
+
+				public class Greeter {
+					public static String greet(String who) {
+						return "Hello " + who;
+					}
+				}
+				""", "about.txt", "Says hello");
+	}
+
 	private static void write(Path file, String className, String code, String ymlName, String yml) throws IOException {
 		try (ScriptCompiler compiler = new ScriptCompiler(TestClasspath.paths());
 				JarOutputStream jar = new JarOutputStream(Files.newOutputStream(file))) {

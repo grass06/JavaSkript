@@ -95,6 +95,8 @@ class CodeRunnerTest extends ScriptFolderTest {
 		assertEquals(List.of("Done."), run("every(1, () -> {})"));
 		assertEquals(List.of("Done."), run("command(\"typed\", (sender, args) -> {})"));
 		assertEquals(List.of("Done."), run("menu(\"Shop\", 1)"));
+		assertEquals(List.of("Done."), run("form(\"Report\")"));
+		assertEquals(List.of("= null"), run("(Object) null"));
 	}
 
 	@Test

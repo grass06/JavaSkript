@@ -1,6 +1,6 @@
 // The colors in code. They're the same as in the in-game editor.
 
-export type Language = "java" | "skript" | "gradle";
+export type Language = "java" | "skript" | "gradle" | "yaml";
 
 /** A piece of code. The kind is also the name of its color in style.css, and it's empty for the normal one. */
 export interface Piece {
@@ -10,21 +10,25 @@ export interface Piece {
 
 const JAVA = /(?<comment>\/\/.*|\/\*[^]*?\*\/)|(?<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])+')|(?<annotation>@\w+)|(?<number>\b\d[\d_]*(?:\.\d+)?[fFdDL]?\b)|(?<name>[A-Za-z_]\w*)/g;
 const SKRIPT = /(?<comment>#.*)|(?<string>"[^"]*")|(?<variable>\{[^}]*\})|(?<number>\b\d+(?:\.\d+)?%?)|(?<=^\t*)(?:(?<structure>on|command|trigger|every)|(?<keyword>if|loop|chance|stop)|(?<effect>[a-z]+))\b/gm;
+/** Everything behind a name is a string, unless it's only a number or true/false. */
+const YAML = /(?<comment>(?<=^|\s)#.*)|(?<variable>(?<=^[ \t-]*)\w[\w -]*(?=:(?:\s|$)))|(?:(?<=: |- )(?:(?<number>-?\d+(?:\.\d+)?)|(?<keyword>true|false))$)|(?<string>(?<=: |- )[^\s#].*)/gm;
 const TAG = /(?<tag><(?:[^<>']|'[^']*')+>|&[0-9a-fk-or])/g;
 
 const KEYWORDS = words(`abstract boolean break byte case catch char class continue default do double else enum extends false
 	final finally float for if implements import instanceof int interface long new null package private protected public
 	record return short static super switch this throw true try void while`);
 /** What every script has. */
-const OWN = words(`on command playerCommand resetCooldown later every repeat async sync ticks seconds minutes hours
-	menu sidebar hideSidebar placeholder placeholders broadcast send text escape world player players console item log name plugin vars`);
+const OWN = words(`setting on command playerCommand later every repeat everyDay steps pause pauseUntil async sync ticks seconds minutes hours
+	menu storage askForItems trades customItem customEnchant customMob ask form confirm standStill area paste hologram npc sidebar hideSidebar bossBar hideBossBar tabList nameTag resetNameTag skin resetSkin putAway giveBack game sendToServer permissions recipe furnaceRecipe
+	placeholder placeholders broadcast send actionBar title book sound effect texture icon bigIcon background text plain escape money onCooldown cooldownLeft resetCooldown timeText
+	random chance world emptyWorld flatWorld normalWorld copyWorld deleteWorld terrain customBiome noise line circle sphere particles picture player players console item head firework log name plugin vars fetch request urlEncode discord`);
 
 function words(text: string): Set<string> {
 	return new Set(text.split(/\s+/));
 }
 
 export function highlight(code: string, language: Language): Piece[] {
-	return cut(code, language === "skript" ? SKRIPT : JAVA, "");
+	return cut(code, { java: JAVA, gradle: JAVA, skript: SKRIPT, yaml: YAML }[language], "");
 }
 
 /** Cuts text into pieces. The name of the group that matches is the kind. */

@@ -18,12 +18,11 @@ final class RunningCommand {
 	/** Null when it has none. */
 	private final Cooldown cooldown;
 
-	RunningCommand(ScriptCommand options, ScriptRuntime script, Platform platform) {
+	RunningCommand(ScriptCommand options, ScriptRuntime script) {
 		this.options = options;
 		this.script = script;
 		shownName = "/" + options.fullName();
-		cooldown = options.cooldown <= 0 ? null : new Cooldown(options.fullName(), options.cooldown, platform);
-		if (cooldown != null) cooldown.forgetOld();
+		cooldown = options.cooldown <= 0 ? null : new Cooldown(options.fullName(), options.cooldown);
 	}
 
 	boolean allows(CommandSender sender) {
@@ -35,12 +34,12 @@ final class RunningCommand {
 	/** @throws Refusal when this one can't use the command, whatever they typed */
 	CommandSender checkUser(CommandSourceStack source) throws Refusal {
 		CommandSender sender = source.getSender();
-		if (!allows(sender)) throw new Refusal("You don't have permission to use " + shownName + ".");
+		if (!allows(sender)) throw new Refusal(Texts.NO_PERMISSION.with("command", shownName));
 		if (!options.onlyPlayers) return sender;
 		// With "/execute as Steve run ..." it's for Steve.
 		if (source.getExecutor() instanceof Player player) return player;
 		if (sender instanceof Player) return sender;
-		throw new Refusal("Only players can use " + shownName + ".");
+		throw new Refusal(Texts.ONLY_PLAYERS.with("command", shownName));
 	}
 
 	/** @param values what was typed, without what was left out */
@@ -49,12 +48,12 @@ final class RunningCommand {
 		if (waiting != null) {
 			cooldown.check(waiting);
 			// Before the code, so that it can reset it.
-			cooldown.start(waiting);
+			cooldown.start(waiting.getUniqueId());
 		}
 		if (script.run(shownName, () -> options.code.run(sender, words(values), args(values)))) return;
 		if (waiting != null) Cooldown.reset(options.fullName(), waiting.getUniqueId());
 		// Most players can't see the error itself, and without this it looks like the command did nothing.
-		throw new Refusal("Something went wrong with " + shownName + ".");
+		throw new Refusal(Texts.WENT_WRONG.with("command", shownName));
 	}
 
 	private String[] words(List<Value> values) {

@@ -45,6 +45,26 @@ class ArgsTest extends RunningScriptTest {
 	}
 
 	@Test
+	void playersWhoAreGone() throws Throwable {
+		FakeSender bob = FakeSender.player("Bob");
+		platform.gone.add(bob.player());
+		assertEquals(bob.player(), typed("<who:offlineplayer>", "bob").offlinePlayer("who"));
+		assertEquals("Bob", typed("<who:offlineplayer>", "bob").text("who"));
+		assertEquals(alex.player(), typed("<offlineplayer>", "Alex").offlinePlayer("offlineplayer"));
+		assertEquals(alex.player(), typed("<player>", "Alex").offlinePlayer("player"));
+		assertEquals(steve.player(), typed("[who:offlineplayer]", "").offlinePlayer("who", steve.player()));
+		assertEquals("Nobody called Eve was here yet.", problem("<offlineplayer>", "Eve"));
+		platform.selectors.put("@p", List.of(alex.player()));
+		assertEquals(alex.player(), typed("<offlineplayer>", "@p").offlinePlayer("offlineplayer"));
+		// Also when it's someone who's online, so that the mistake doesn't only show later.
+		Args wrong = typed("<who:offlineplayer>", "Alex");
+		String help = "<who> isn't for args.%s. Use args.offlinePlayer(\"who\").";
+		assertEquals(help.formatted("player"), assertThrows(IllegalArgumentException.class, () -> wrong.player("who")).getMessage());
+		assertEquals(help.formatted("players"), assertThrows(IllegalArgumentException.class, () -> wrong.players("who")).getMessage());
+		assertEquals(help.formatted("entity"), assertThrows(IllegalArgumentException.class, () -> wrong.entity("who")).getMessage());
+	}
+
+	@Test
 	void entitiesAreFoundByMinecraft() throws Throwable {
 		platform.selectors.put("@e[type=cow]", platform.online);
 		platform.selectors.put("@n", List.of(steve.player()));
@@ -186,7 +206,7 @@ class ArgsTest extends RunningScriptTest {
 
 	@Test
 	void mistakesInThePatternAreExplained() {
-		assertMistake("<amount:int>", "'int' isn't a type. Use player, players, entity, entities, amount, number, decimal, item, world,"
+		assertMistake("<amount:int>", "'int' isn't a type. Use player, players, offlineplayer, entity, entities, amount, number, decimal, item, world,"
 				+ " location, vector, time, a range like 1..64, or choices like on|off.");
 		assertMistake("<player> <player>", "There are two called 'player'. Give one another name, like <other:player>.");
 		assertMistake("<a> <b> <a:number>", "There are two called 'a'. Give one another name, like <other:player>.");

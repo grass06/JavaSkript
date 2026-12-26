@@ -61,6 +61,27 @@ class ScriptManagerTest extends ScriptFolderTest {
 		assertFalse(manager.isLoaded("Bad") || manager.isLoaded("Fails") || manager.isLoaded("Off"));
 	}
 
+	/** Java wants to know about errors like the one of a file that isn't there. */
+	@Test
+	void loadAndUnloadCanThrowEverything() throws IOException {
+		write("Reads.java", """
+				public class Reads extends Script {
+					@Override public void load() throws Exception { log("loaded"); }
+					@Override public void unload() throws Exception { throw new java.io.IOException("no file"); }
+				}
+				""");
+		write("Fails.java", """
+				public class Fails extends Script {
+					@Override public void load() throws java.io.IOException { throw new java.io.IOException("no file"); }
+				}
+				""");
+		manager.loadAll();
+		assertTrue(platform.logged().contains("[Reads] loaded"), platform.logged().toString());
+		assertTrue(platform.logged().contains("Error in Fails.java line 2 (load): IOException: no file"), platform.logged().toString());
+		manager.reload("Reads", steve.sender());
+		assertTrue(platform.logged().contains("Error in Reads.java line 3 (unload): IOException: no file"), platform.logged().toString());
+	}
+
 	@Test
 	void reloadReplacesWithoutDuplicates() throws IOException {
 		write("Welcome.java", script("Welcome", """

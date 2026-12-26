@@ -5,6 +5,7 @@ import dev.scriptjava.CommandPattern.Part;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -42,6 +43,16 @@ public final class Args {
 	/** @param fallback what to use when it was left out */
 	public Player player(String name, Player fallback) {
 		return has(name) ? player(name) : fallback;
+	}
+
+	/** The player of {@code <offlineplayer>}: someone who was here before, and may be gone now. */
+	public OfflinePlayer offlinePlayer(String name) {
+		return get(name, "offlinePlayer", OfflinePlayer.class);
+	}
+
+	/** @param fallback what to use when it was left out */
+	public OfflinePlayer offlinePlayer(String name, OfflinePlayer fallback) {
+		return has(name) ? offlinePlayer(name) : fallback;
 	}
 
 	/** The players of {@code <players>}. There's always at least one. */
@@ -146,7 +157,7 @@ public final class Args {
 
 	private <T> T get(String name, String getter, Class<T> type) {
 		Object value = value(name, getter).value();
-		if (!type.isInstance(value)) throw wrongGetter(name, getter);
+		if (!type.isInstance(value) || mayBeGone(name) && type != OfflinePlayer.class) throw wrongGetter(name, getter);
 		return type.cast(value);
 	}
 
@@ -154,8 +165,13 @@ public final class Args {
 	private <T> List<T> list(String name, String getter, Class<T> type) {
 		Object value = value(name, getter).value();
 		List<?> list = value instanceof List<?> several ? several : List.of(value);
-		if (!list.stream().allMatch(type::isInstance)) throw wrongGetter(name, getter);
+		if (!list.stream().allMatch(type::isInstance) || mayBeGone(name)) throw wrongGetter(name, getter);
 		return list.stream().map(type::cast).toList();
+	}
+
+	/** For these, a mistake shows right away, and not only when it's someone who's offline. */
+	private boolean mayBeGone(String name) {
+		return arguments.get(indexOf(name)).type() instanceof ArgumentType.KnownPlayer;
 	}
 
 	private IllegalArgumentException wrongGetter(String name, String getter) {

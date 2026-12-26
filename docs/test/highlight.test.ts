@@ -28,6 +28,13 @@ test("tags in text have their own color", () => {
 	assert.deepEqual(colors('send "&aHi"', "skript"), ["effect:send", 'string:"', "tag:&a", 'string:Hi"']);
 });
 
+test("YAML", () => {
+	assert.deepEqual(colors("# How many\ngoal: 10\nopen: true\nwon: <gold>You # won\nlist:\n- item: BREAD\n  how much: 2.5\n- world 2\n- 3", "yaml"), [
+		"comment:# How many", "variable:goal", "number:10", "variable:open", "keyword:true", "variable:won", "tag:<gold>", "string:You # won",
+		"variable:list", "variable:item", "string:BREAD", "variable:how much", "number:2.5", "string:world 2", "number:3",
+	]);
+});
+
 test("Skript", () => {
 	assert.deepEqual(colors("on join:\n\tloop {warps::*}:\n\t\tset {_x} to 10%", "skript"), [
 		"structure:on", "keyword:loop", "variable:{warps::*}", "effect:set", "variable:{_x}", "number:10%",

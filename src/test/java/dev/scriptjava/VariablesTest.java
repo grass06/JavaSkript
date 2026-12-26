@@ -1,5 +1,6 @@
 package dev.scriptjava;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -12,16 +13,32 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
+import org.bukkit.entity.Cow;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
@@ -58,6 +75,13 @@ class VariablesTest {
 		assertEquals(0.5, vars.getDouble("none", 0.5));
 		assertEquals("x", vars.getString("none", "x"));
 		assertTrue(vars.getBoolean("none", true));
+		Location usual = new Location(null, 4, 5, 6);
+		assertEquals(usual, vars.getLocation("none", usual));
+		assertEquals(new Location(null, 1, 2, 3), vars.getLocation("place", usual));
+		assertNull(vars.getItemStack("none", null));
+		assertEquals(new Vector(1, 2, 3), vars.get("none", Vector.class, new Vector(1, 2, 3)));
+		assertEquals(5L, vars.get("whole", Long.class, 1L));
+		assertEquals(usual, vars.of(steve).getLocation("none", usual));
 		assertNull(vars.get("none"));
 		assertNull(vars.getString("none"));
 		assertNull(vars.getLocation("none"));
@@ -74,7 +98,7 @@ class VariablesTest {
 		assertEquals("Variable 'text' holds text, not a Location.", messageOf(() -> vars.getLocation("text")));
 		assertEquals("Variable 'text' holds text, not a list.", messageOf(() -> vars.getList("text")));
 		assertEquals("Variable 'big' holds a number, not true/false.", messageOf(() -> vars.getBoolean("big", true)));
-		assertEquals("Variable 'big' is too big for an int: 3000000000. Use getLong.", messageOf(() -> vars.getInt("big")));
+		assertEquals("Variable 'big' is too big for an int: 3000000000. Use getLong, or long instead of int.", messageOf(() -> vars.getInt("big")));
 	}
 
 	@Test
@@ -207,25 +231,195 @@ class VariablesTest {
 
 	@Test
 	void memoryNamesTakeAnythingSavedNamesDoNot() {
-		UUID id = UUID.randomUUID();
-		vars.set("-owner", id);
-		assertSame(id, vars.get("-owner"));
-		assertSame(id, vars.get("-owner", UUID.class));
+		Random dice = new Random();
+		vars.set("-dice", dice);
+		assertSame(dice, vars.get("-dice"));
+		assertSame(dice, vars.get("-dice", Random.class));
 
-		assertEquals("Can't save a UUID in variable 'owner'. Save numbers, text, true/false, lists, maps or Bukkit types"
-				+ " like Location and ItemStack, or start the name with - to keep it in memory only.",
-				messageOf(() -> vars.set("owner", id)));
-		assertTrue(messageOf(() -> vars.set("owners", List.of("x", id))).startsWith("Can't save a UUID in variable 'owners'"));
-		assertTrue(messageOf(() -> vars.set("owners", Map.of(id, 1))).startsWith("Can't save a UUID in variable 'owners'"));
-		assertTrue(messageOf(() -> vars.set("block", Material.STONE)).startsWith("Can't save a Material in variable 'block'"));
-		assertFalse(vars.has("owner") || vars.has("owners") || vars.has("block"));
+		assertEquals("Can't save a Random in variable 'dice'. Save numbers, text, true/false, lists, maps, records, enums, ids,"
+				+ " players, times or Bukkit types like Location and ItemStack, or start the name with - to keep it in memory only.",
+				messageOf(() -> vars.set("dice", dice)));
+		assertTrue(messageOf(() -> vars.set("all", List.of("x", dice))).startsWith("Can't save a Random in variable 'all'"));
+		assertTrue(messageOf(() -> vars.set("all", Map.of(dice, 1))).startsWith("Can't save a Random in variable 'all'"));
+		assertTrue(messageOf(() -> vars.set("all", new Box(dice))).startsWith("Can't save a Random in variable 'all'"));
+		assertFalse(vars.has("dice") || vars.has("all"));
+	}
+
+	private record Box(Object thing) {}
+
+	enum Rank {
+		GUEST,
+		VIP {
+			@Override
+			boolean isSpecial() {
+				return true;
+			}
+		};
+
+		boolean isSpecial() {
+			return false;
+		}
+	}
+
+	@Test
+	void idsAndTimesAndConstantsAreSavedAsText() throws IOException {
+		UUID id = UUID.randomUUID();
+		Instant now = Instant.now();
+		Map<Class<?>, Object> values = new LinkedHashMap<>();
+		values.put(UUID.class, id);
+		values.put(Instant.class, now);
+		values.put(Duration.class, Duration.ofMillis(90_061_001));
+		values.put(LocalDate.class, LocalDate.of(2026, 12, 25));
+		values.put(LocalTime.class, LocalTime.of(20, 0));
+		values.put(LocalDateTime.class, LocalDateTime.of(2026, 12, 25, 20, 0, 5));
+		values.put(ZonedDateTime.class, ZonedDateTime.of(2026, 12, 25, 20, 0, 5, 0, ZoneId.of("Europe/Brussels")));
+		values.put(Material.class, Material.STONE);
+		values.put(GameMode.class, GameMode.CREATIVE);
+		values.put(DayOfWeek.class, DayOfWeek.FRIDAY);
+		values.put(Rank.class, Rank.VIP);
+		values.put(Component.class, Component.text("Hi", NamedTextColor.RED));
+		values.forEach((type, value) -> vars.set("values." + type.getSimpleName(), value));
+		vars.save(folder.resolve("variables.yml"));
+		Variables loaded = load(folder.resolve("variables.yml"));
+		values.forEach((type, value) -> assertEquals(value, loaded.get("values." + type.getSimpleName(), type)));
+
+		assertEquals(id.toString(), loaded.get("values.UUID"));
+		assertEquals(id.toString(), loaded.getString("values.UUID"));
+		assertEquals("VIP", loaded.getString("values.Rank"));
+		assertEquals("<red>Hi", loaded.getString("values.Component"));
+		assertNull(loaded.get("none", UUID.class));
+	}
+
+	@Test
+	void playersMobsAndWorldsAreSavedByIdOrName() {
+		vars.set("winner", steve);
+		assertEquals(steve.getUniqueId(), vars.get("winner", UUID.class));
+		FakeEntity cow = new FakeEntity(Cow.class, new Location(null, 0, 0, 0));
+		vars.set("pet", cow.entity());
+		assertEquals(cow.entity().getUniqueId(), vars.get("pet", UUID.class));
+		FakeWorld arena = new FakeWorld("arena");
+		vars.set("world", arena.world());
+		assertEquals("arena", vars.getString("world"));
+		vars.set("winners", List.of(steve, alex));
+		assertEquals(List.of(steve.getUniqueId(), alex.getUniqueId()), vars.getList("winners", UUID.class));
+	}
+
+	private record Warp(String name, Location place, UUID owner, int uses, Rank rank) {}
+
+	private record Shop(Warp warp, List<Warp> others, Map<Material, Double> prices, Set<UUID> banned, long[] sales, char letter, Object extra) {}
+
+	@Test
+	void recordsAreSavedWithTheirParts() throws IOException {
+		UUID id = UUID.randomUUID();
+		Warp spawn = new Warp("Spawn", new Location(null, 1, 2, 3), id, 5, Rank.VIP);
+		Warp mine = new Warp("Mine", null, null, 0, null);
+		vars.set("warps.spawn", spawn);
+		Map<Material, Double> prices = Map.of(Material.STONE, 0.5, Material.DIRT, 2.0);
+		vars.set("shop", new Shop(mine, List.of(spawn, mine), prices, Set.of(id), new long[] {1, 3_000_000_000L}, 'x', "more"));
+		vars.save(folder.resolve("variables.yml"));
+
+		Variables loaded = load(folder.resolve("variables.yml"));
+		assertEquals(spawn, loaded.get("warps.spawn", Warp.class));
+		Shop shop = loaded.get("shop", Shop.class);
+		assertEquals(mine, shop.warp());
+		assertEquals(List.of(spawn, mine), shop.others());
+		assertEquals(prices, shop.prices());
+		assertEquals(Set.of(id), shop.banned());
+		assertArrayEquals(new long[] {1, 3_000_000_000L}, shop.sales());
+		assertEquals('x', shop.letter());
+		assertEquals("more", shop.extra());
+		assertEquals("Spawn", ((Map<?, ?>) loaded.get("warps.spawn")).get("name"));
+		shop.others().clear();
+		assertEquals(2, loaded.get("shop", Shop.class).others().size());
+	}
+
+	private record OldKit(String name, int price, boolean free) {}
+
+	private record NewKit(long price, String name, List<String> items, double weight, Rank rank) {}
+
+	@Test
+	void aRecordCanGetOtherPartsLater() {
+		vars.set("kit", new OldKit("Starter", 5, true));
+		assertEquals(new NewKit(5, "Starter", null, 0, null), vars.get("kit", NewKit.class));
+	}
+
+	private record Copy(String name, Rank rank, Copy inside) {}
+
+	private record SameCopy(String name, Rank rank, SameCopy inside) {}
+
+	@Test
+	void recordsInMemoryFitTheNewClassAfterAReload() {
+		Copy old = new Copy("a", Rank.VIP, new Copy("b", null, null));
+		vars.set("-copy", old);
+		assertSame(old, vars.get("-copy", Copy.class));
+		assertEquals(new SameCopy("a", Rank.VIP, new SameCopy("b", null, null)), vars.get("-copy", SameCopy.class));
+		vars.set("-list", List.of(old));
+		assertEquals("b", vars.getList("-list", SameCopy.class).getFirst().inside().name());
+	}
+
+	private record Picky(int amount) {
+		Picky {
+			if (amount < 1) throw new IllegalArgumentException("Too few: " + amount);
+		}
+	}
+
+	@Test
+	void whatDoesNotFitTheTypeIsExplained() {
+		vars.set("mode", "survivall");
+		vars.set("text", "hi");
+		vars.set("number", 5);
+		vars.set("map", Map.of("amount", 0));
+		vars.set("kit", Map.of("name", 5));
+		vars.set("list", List.of(1, "x"));
+		assertEquals("Variable 'mode' holds \"survivall\", and that isn't a GameMode.", messageOf(() -> vars.get("mode", GameMode.class)));
+		assertEquals("Variable 'text' holds \"hi\", and that isn't a UUID.", messageOf(() -> vars.get("text", UUID.class)));
+		assertEquals("Variable 'text' holds \"hi\", and that isn't an Instant.", messageOf(() -> vars.get("text", Instant.class)));
+		assertEquals("Variable 'text' holds text, not an OldKit.", messageOf(() -> vars.get("text", OldKit.class)));
+		assertEquals("Variable 'number' holds a number, not a UUID.", messageOf(() -> vars.get("number", UUID.class)));
+		assertEquals("Variable 'kit' holds a number, not text.", messageOf(() -> vars.get("kit", OldKit.class)));
+		assertEquals("Variable 'list' holds text, not a number.", messageOf(() -> vars.getList("list", Integer.class)));
+		assertEquals("Too few: 0", messageOf(() -> vars.get("map", Picky.class)));
+	}
+
+	@Test
+	void listsAndMapsCanHaveAType() {
+		vars.set("days", List.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY));
+		List<DayOfWeek> days = vars.getList("days", DayOfWeek.class);
+		assertEquals(List.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), days);
+		days.add(DayOfWeek.SUNDAY);
+		vars.set("days", days);
+		assertEquals(List.of("MONDAY", "FRIDAY", "SUNDAY"), vars.getList("days"));
+		assertEquals(List.of(), vars.getList("none", DayOfWeek.class));
+
+		vars.set("prices", Map.of(Material.STONE, 1, Material.DIRT, 2.5));
+		Map<Material, Double> prices = vars.getMap("prices", Material.class, Double.class);
+		assertEquals(Map.of(Material.STONE, 1.0, Material.DIRT, 2.5), prices);
+		prices.put(Material.SAND, 3.0);
+		vars.set("prices", prices);
+		assertEquals(3, vars.getMap("prices", String.class, Number.class).size());
+		assertEquals(Map.of(), vars.getMap("none", Material.class, Double.class));
+		assertEquals("Variable 'days' holds a list, not a map.", messageOf(() -> vars.getMap("days", String.class, String.class)));
+		assertEquals(Set.of("MONDAY", "FRIDAY", "SUNDAY"), vars.get("days", Set.class));
+	}
+
+	@Test
+	void arraysAreSavedAsLists() {
+		vars.set("speeds", new Vector[] {new Vector(1, 2, 3), null});
+		assertEquals(Arrays.asList(new Vector(1, 2, 3), null), vars.getList("speeds"));
+		assertArrayEquals(new Vector[] {new Vector(1, 2, 3), null}, vars.get("speeds", Vector[].class));
+		vars.set("numbers", new int[] {1, 2});
+		assertArrayEquals(new int[] {1, 2}, vars.get("numbers", int[].class));
+	}
+
+	@Test
+	void aBlockIsSavedAsItsPlace() {
+		FakeWorld world = new FakeWorld("world");
+		vars.set("-chest", world.at(1, 2, 3));
+		assertEquals(world.block(1, 2, 3), vars.get("-chest", Block.class));
 	}
 
 	@Test
 	void refusesTypesThatCouldNotBeReadBack() {
-		Object player = Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Player.class}, (proxy, method, args) -> null);
-		assertThrows(IllegalArgumentException.class, () -> vars.set("last", player));
-
 		// As if a script made it: it comes from another class loader than Bukkit's own types.
 		Object foreign = Proxy.newProxyInstance(new ClassLoader(getClass().getClassLoader()) {},
 				new Class<?>[] {ConfigurationSerializable.class}, (proxy, method, args) -> Map.of());

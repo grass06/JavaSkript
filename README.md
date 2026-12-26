@@ -21,13 +21,27 @@ public class Welcome extends Script {
 - **Saving is enough.** The new version of a script runs right away, and the events, commands and timers of the old one
   are gone. If the new one has a mistake, the old one keeps running.
 - **Errors tell you where.** You see the file and the line in the console and in the chat.
+- **You can write in the game.** `/script edit` opens a script in a window, without a mod. It keeps the old versions.
 - **Commands check what players type.** With `"<player> <amount>"` they get suggestions, and see what's wrong when they
   mistype. `"<targets> <location>"` works like in Minecraft's own commands, with `@e` and `~ ~ ~`.
-- **Menus and sidebars are short.** A chest with buttons in it takes about as many lines as it has buttons.
+- **Code can wait.** Between two lines you can `pause(seconds(3))`, or ask a player something and go on with the answer.
+- **Menus and sidebars are short.** A chest with buttons in it takes about as many lines as it has buttons. The same goes
+  for forms, boss bars, trades, name tags and chests to store things.
+- **Your own items, enchantments, mobs and worlds.** Make an item that does something when you click with it, a book for
+  the anvil, a boss with a health bar, or a world with your own terrain and your own sky.
+- **Your own pictures and sounds.** Put them in a folder, and use them for items, armor, menus and in the chat. Players
+  get them from your server while they join.
+- **Areas know who's in them.** Protect one, keep fights out of it, or put all its blocks back after a game.
+- **Games are ready to go.** `game("Spleef", 2, 8)` brings a lobby, a countdown, teams and a winner, and players get
+  their own things back afterwards.
 - **Variables are saved.** `vars` keeps numbers, text, lists, locations and items after a reload or a restart. Every
   player can have their own, and `vars.top("coins", 10)` is a top list.
+- **Others can change the settings.** `setting("price", 100)` puts the price in a file, for people who don't write code.
 - **Placeholders work.** Use the ones of PlaceholderAPI in your text, or make your own for other plugins.
-- **Scripts can share code.** They all can use what's in the `shared` folder.
+- **Websites and Discord are close.** `fetch` gets something from a website, and `discord` writes in a channel.
+- **Scripts can share code.** They all can use what's in the `shared` folder, and libraries from Maven Central.
+- **There's a lot to start from.** `/script example` adds one of more than 30 whole scripts, like homes, a shop, land
+  claims or a boss.
 - **All of Paper is there.** You can use everything a plugin can, and the classes of other plugins too.
 
 **[The docs](https://grass06.github.io/script.java/)** have an example for everything it can do, and show how the things
@@ -72,6 +86,16 @@ You need the permission `script.admin` for these. Operators have it. `/sj` works
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
 | `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script info [script]` | Shows what a script has, and how much of the server's time it takes |
+| `/script new <name>` | Makes a new script to start from |
+| `/script example [name]` | Adds one of the [whole scripts](https://grass06.github.io/script.java/) of the docs, like homes or a shop |
+| `/script get <link>` | Gets a script from a website, like GitHub or Pastebin. It's disabled until someone has read it. Only for people who can use `/script run`. |
+| `/script edit <script> [line]` | Opens a script in a window in the game. Only for people who can use `/script run`. |
+| `/script copy <here\|hand\|block\|area>` | Gives you the code for a place, an item, a block or an area in the game |
+| `/script events` | Shows for 10 seconds which events happen while you do something in the game |
+| `/script item <name> [player]` | Gives someone an item that a script made |
+| `/script enchant <name> [level] [player]` | Puts an enchantment that a script made on what someone holds |
+| `/script mob <name> [player]` | Spawns a mob that a script made |
 | `/script run <code>` | Runs a bit of Java right away. Only the console can do that, until you change it in `config.yml`. |
 | `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 

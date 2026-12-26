@@ -21,13 +21,15 @@ final class BukkitBoard implements Board {
 	private static final Set<BukkitBoard> BOARDS = new HashSet<>();
 
 	private final Player player;
+	private final ServerBoard server;
 	private final Scoreboard scoreboard = Bukkit.getScoreboardManager().getNewScoreboard();
 	private final Objective objective = scoreboard.registerNewObjective("sidebar", Criteria.DUMMY, Component.empty());
 	/** What's below it. Null while the player hasn't seen it yet. */
 	private Scoreboard below;
 
-	BukkitBoard(Player player) {
+	BukkitBoard(Player player, ServerBoard server) {
 		this.player = player;
+		this.server = server;
 		objective.setDisplaySlot(DisplaySlot.SIDEBAR);
 		objective.numberFormat(NumberFormat.blank());
 	}
@@ -55,6 +57,7 @@ final class BukkitBoard implements Board {
 		if (below == null) {
 			below = now;
 			BOARDS.add(this);
+			server.copyTo(scoreboard);
 			player.setScoreboard(scoreboard);
 		} else if (now.equals(Bukkit.getScoreboardManager().getMainScoreboard())) {
 			// Another plugin was in its place, and it's done.
@@ -65,6 +68,7 @@ final class BukkitBoard implements Board {
 	@Override
 	public void remove() {
 		BOARDS.remove(this);
+		server.forget(scoreboard);
 		for (BukkitBoard other : BOARDS) if (scoreboard.equals(other.below)) other.below = below;
 		if (below != null && player.getScoreboard().equals(scoreboard)) player.setScoreboard(below);
 	}

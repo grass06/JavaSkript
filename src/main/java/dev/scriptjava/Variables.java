@@ -1,6 +1,7 @@
 package dev.scriptjava;
 
 import dev.scriptjava.internal.PlainData;
+import dev.scriptjava.internal.TypedValue;
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -15,24 +16,32 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import org.bukkit.Chunk;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
 
 /**
  * Values that all scripts share and that are still there after a reload or restart. {@code vars.of(player)} has the ones
- * of a player.
+ * of a player, and items, entities, blocks, chunks and worlds have their own too.
  *
  * <p>Names can have levels, split by dots: {@code vars.set("warps.spawn", location)} and then {@code vars.keys("warps")}
  * for the names of all warps. A name that starts with {@code -} is only kept in memory and can hold anything. Other names
- * can hold numbers, text, true/false, lists, maps, and Bukkit types like Location and ItemStack.
+ * can hold numbers, text, true/false, lists, maps, records, enums, ids, players, times, and Bukkit types like Location and
+ * ItemStack.
  *
  * <p>Reading a saved list, location or item gives you a copy. Set the variable again after changing it. It's safe to use
  * from other threads.
  */
-public final class Variables extends AbstractVariables {
+public final class Variables extends AnyVariables {
 	private static final String HEADER = "# The variables of all scripts. Only change this file while the server is off.\n";
 
 	/** Saved names have {@link PlainData}, the ones in memory have the value itself. */
@@ -45,6 +54,42 @@ public final class Variables extends AbstractVariables {
 	/** The variables of one player: {@code vars.of(player).add("coins", 5)}. Every player has their own. */
 	public PlayerVariables of(OfflinePlayer player) {
 		return new PlayerVariables(this, player.getUniqueId());
+	}
+
+	/** The variables of one player: {@code vars.of(player).add("coins", 5)}. Every player has their own. */
+	public PlayerVariables of(Player player) {
+		return of((OfflinePlayer) player);
+	}
+
+	/**
+	 * The variables of an item: {@code vars.of(sword).add("kills", 1)}. They stay with it wherever it goes. Two items only
+	 * stack when they have the same ones.
+	 */
+	public AnyVariables of(ItemStack item) {
+		return ThingVariables.of(item);
+	}
+
+	/** The variables of a mob or something else that isn't a block: {@code vars.of(wolf).set("owner", player)}. */
+	public AnyVariables of(Entity entity) {
+		return entity instanceof Player player ? of(player) : ThingVariables.of(entity);
+	}
+
+	/**
+	 * The variables of a block: {@code vars.of(chest).set("owner", player)}. They're gone when it breaks or becomes another
+	 * block, and a piston takes them along.
+	 */
+	public AnyVariables of(Block block) {
+		return BlockVariables.of(block);
+	}
+
+	/** The variables of a chunk: {@code vars.of(player.getChunk()).set("owner", player)}. */
+	public AnyVariables of(Chunk chunk) {
+		return ThingVariables.of(chunk);
+	}
+
+	/** The variables of a world: {@code vars.of(world).set("pvp", false)}. They're gone when someone deletes the world. */
+	public AnyVariables of(World world) {
+		return ThingVariables.of(world);
 	}
 
 	/**
@@ -77,6 +122,11 @@ public final class Variables extends AbstractVariables {
 		} catch (IllegalArgumentException e) {
 			return null;
 		}
+	}
+
+	@Override
+	<T> T with(String name, BiFunction<Variables, String, T> code) {
+		return code.apply(this, name);
 	}
 
 	@Override
@@ -130,11 +180,17 @@ public final class Variables extends AbstractVariables {
 
 	@Override
 	public <T> T get(String name, Class<T> type) {
-		Object value = get(name);
-		if (value == null) return null;
-		Object converted = value instanceof Number number ? convert(name, number, type) : value;
-		if (!type.isInstance(converted)) throw wrongType(name, value, type);
-		return type.cast(converted);
+		return type.cast(TypedValue.ofVariable(name).to(type, get(name)));
+	}
+
+	@Override
+	public <T> List<T> getList(String name, Class<T> type) {
+		return TypedValue.ofVariable(name).toList(type, get(name));
+	}
+
+	@Override
+	public <K, V> Map<K, V> getMap(String name, Class<K> keys, Class<V> values) {
+		return TypedValue.ofVariable(name).toMap(keys, values, get(name));
 	}
 
 	@Override
@@ -142,13 +198,13 @@ public final class Variables extends AbstractVariables {
 		Object value = get(name);
 		if (value == null) return fallback;
 		if (value instanceof String || value instanceof Number || value instanceof Boolean) return value.toString();
-		throw wrongType(name, value, String.class);
+		throw TypedValue.ofVariable(name).wrongType(value, String.class);
 	}
 
 	@Override
 	public synchronized long add(String name, long amount) {
 		Number old = get(name, Number.class);
-		if (old == null || isWhole(old)) {
+		if (old == null || TypedValue.isWhole(old)) {
 			long total = Math.addExact(old == null ? 0 : old.longValue(), amount);
 			set(name, total);
 			return total;
@@ -176,14 +232,22 @@ public final class Variables extends AbstractVariables {
 					+ " saved variables. The file is kept as " + copy.getFileName() + ".");
 			return;
 		}
-		synchronized (this) {
-			loaded.forEach((name, value) -> {
-				if (value != null) values.put(String.valueOf(name), value);
-			});
-		}
+		add(loaded);
 	}
 
-	private static String reason(Exception e) {
+	/** Adds what {@link #saveToString} gave. */
+	void loadFromString(String text) {
+		add(PlainData.fromYaml(text));
+	}
+
+	private synchronized void add(Map<?, ?> loaded) {
+		loaded.forEach((name, value) -> {
+			if (value != null) values.put(String.valueOf(name), value);
+		});
+	}
+
+	/** Why a YAML file can't be read, in a few words. */
+	static String reason(Exception e) {
 		if (e instanceof MarkedYAMLException marked && marked.getProblemMark() != null) {
 			return "line " + (marked.getProblemMark().getLine() + 1) + ": " + marked.getProblem();
 		}
@@ -231,6 +295,10 @@ public final class Variables extends AbstractVariables {
 		return saved;
 	}
 
+	synchronized boolean isEmpty() {
+		return values.isEmpty();
+	}
+
 	/** Whether something changed that isn't saved yet. */
 	synchronized boolean isDirty() {
 		return dirty;
@@ -241,7 +309,7 @@ public final class Variables extends AbstractVariables {
 		return values.subMap(name + ".", name + "/");
 	}
 
-	private static boolean isMemoryOnly(String name) {
+	static boolean isMemoryOnly(String name) {
 		return name.startsWith("-");
 	}
 
@@ -256,37 +324,5 @@ public final class Variables extends AbstractVariables {
 			throw new IllegalArgumentException(
 					"'" + name + "' isn't a variable name. Put something before and after every dot.");
 		}
-	}
-
-	private static Object convert(String name, Number number, Class<?> type) {
-		if (type == Integer.class) {
-			if (isWhole(number) && number.longValue() != number.intValue()) {
-				throw new IllegalStateException(
-						"Variable '" + name + "' is too big for an int: " + number + ". Use getLong.");
-			}
-			return number.intValue();
-		}
-		if (type == Long.class) return number.longValue();
-		if (type == Double.class) return number.doubleValue();
-		if (type == Float.class) return number.floatValue();
-		return number;
-	}
-
-	private static boolean isWhole(Number number) {
-		return number instanceof Integer || number instanceof Long || number instanceof Short || number instanceof Byte;
-	}
-
-	private static IllegalStateException wrongType(String name, Object value, Class<?> wanted) {
-		return new IllegalStateException(
-				"Variable '" + name + "' holds " + describe(value.getClass()) + ", not " + describe(wanted) + ".");
-	}
-
-	private static String describe(Class<?> type) {
-		if (Number.class.isAssignableFrom(type)) return "a number";
-		if (List.class.isAssignableFrom(type)) return "a list";
-		if (Map.class.isAssignableFrom(type)) return "a map";
-		if (type == String.class) return "text";
-		if (type == Boolean.class) return "true/false";
-		return "a " + type.getSimpleName();
 	}
 }

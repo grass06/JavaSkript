@@ -78,7 +78,7 @@ final class CodeRunner {
 		stop();
 		reporter.forget(PLACE);
 		ScriptClassLoader loader = version.newLoader();
-		running = new ScriptRuntime("run", PLACE, platform, reporter, loader);
+		running = new ScriptRuntime("run", PLACE, platform, reporter, loader, ScriptSettings.none());
 		try {
 			TypedCode code = (TypedCode) running.start(loader.loadClass(version.mainClass()).asSubclass(TypedCode.class));
 			code.sender = sender;
@@ -91,8 +91,12 @@ final class CodeRunner {
 	}
 
 	private static Component answer(Object value) {
-		boolean started = value instanceof Task || value instanceof ScriptCommand || value instanceof Menu;
-		if (started || value == TypedCode.NOTHING) return Component.text("Done.", NamedTextColor.GREEN);
+		// Things that do something, and nothing anyone could read.
+		boolean isDone = switch (value) {
+			case Task _, ScriptCommand _, ScriptItem _, ScriptRecipe _, ScriptEntity<?> _, Menu _, Form _ -> true;
+			case null, default -> value == TypedCode.NOTHING;
+		};
+		if (isDone) return Component.text("Done.", NamedTextColor.GREEN);
 		return Component.text("= ").append(value instanceof Component text ? text
 				: Component.text(describe(value), NamedTextColor.GREEN));
 	}

@@ -6,6 +6,7 @@ import dev.scriptjava.internal.ScriptCompiler;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,6 +18,8 @@ abstract class ScriptFolderTest {
 	Path folder;
 	@TempDir
 	Path sharedFolder;
+	@TempDir
+	Path settingsFolder;
 	final FakePlatform platform = new FakePlatform();
 	final FakeSender steve = FakeSender.player("Steve");
 	ScriptManager manager;
@@ -27,7 +30,12 @@ abstract class ScriptFolderTest {
 	}
 
 	ScriptManager manager(Path folder, ClassLoader parent) {
-		return new ScriptManager(folder, sharedFolder, COMPILER, platform, new ErrorReporter(platform, () -> 0), parent);
+		return new ScriptManager(folder, sharedFolder, settingsFolder, COMPILER, platform, new ErrorReporter(platform, () -> 0), parent,
+				noLibraries(platform));
+	}
+
+	static Libraries noLibraries(FakePlatform platform) {
+		return new Libraries(Path.of("nowhere"), List::of, _ -> List.of(), platform);
 	}
 
 	void write(String path, String text) throws IOException {

@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -115,7 +116,7 @@ final class CommandTree {
 				return type.read(typed, source, platform);
 			} catch (Refusal refusal) {
 				if (!alone || !(type instanceof ArgumentType.OneWord)) throw refusal;
-				return new Wrong(new Refusal(refusal.getRawMessage().getString()));
+				return new Wrong(new Refusal(refusal.reason));
 			}
 		}
 
@@ -263,14 +264,14 @@ final class CommandTree {
 	 * @param line something that didn't work, like "home ste"
 	 * @return what to type, or null when Minecraft can say what's wrong
 	 */
-	String help(String line, CommandSourceStack source) {
+	Component help(String line, CommandSourceStack source) {
 		CommandDispatcher<CommandSourceStack> onlyThis = new CommandDispatcher<>();
 		onlyThis.getRoot().addChild(node(line.split(" ", 2)[0]));
 		ParseResults<CommandSourceStack> parsed = onlyThis.parse(line, source);
 		// This is when it shows the mistake itself.
 		if (parsed.getReader().canRead() && parsed.getExceptions().size() == 1) return null;
 		for (ParsedArgument<CommandSourceStack, ?> argument : parsed.getContext().getArguments().values()) {
-			if (argument.getResult() instanceof Wrong wrong) return wrong.reason.getRawMessage().getString();
+			if (argument.getResult() instanceof Wrong wrong) return wrong.reason.reason;
 		}
 		List<ParsedCommandNode<CommandSourceStack>> nodes = parsed.getContext().getNodes();
 		if (nodes.isEmpty()) return null;
@@ -281,6 +282,6 @@ final class CommandTree {
 		}
 		List<String> usages = step.commands.stream().filter(command -> command.allows(source.getSender()))
 				.map(command -> command.options.usage).distinct().toList();
-		return "Use " + Plural.list(usages, "or") + ".";
+		return Texts.USAGE.with("command", Plural.list(usages, Texts.OR.word()));
 	}
 }

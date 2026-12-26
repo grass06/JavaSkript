@@ -28,7 +28,9 @@ export type Block =
 	| { type: "mistake"; code: string; says: string }
 	| { type: "comparison"; rows: { skript: string; java: string }[] }
 	| { type: "chat"; lines: string[] }
-	| { type: "file"; name: string; language: "gradle" | "java"; text: string };
+	| { type: "file"; name: string; language: FileLanguage; text: string };
+
+type FileLanguage = "gradle" | "java" | "yaml";
 
 export interface Topic {
 	group: string;
@@ -46,7 +48,7 @@ export interface Group {
 }
 
 /** The groups in the order they have on the page. Each one is a file. */
-const GROUPS = ["start", "script", "messages", "events", "commands", "time", "variables", "players", "world", "items", "server", "scripts", "errors"];
+const GROUPS = ["start", "script", "messages", "events", "commands", "time", "variables", "players", "world", "items", "textures", "games", "server", "scripts", "errors"];
 
 export function readContent(folder: string): Group[] {
 	const files = readdirSync(folder).sort();
@@ -87,7 +89,7 @@ function split(group: string, text: string): Section {
 		const topic = section.topics.at(-1);
 		if (token.type === "space" || (token.type === "heading" && token.depth === 1)) continue;
 		if (token.type === "heading" && token.depth === 2) section.topics.push({ name: token.text, search: "", tokens: [] });
-		else if (!topic) section.about += token.raw.trim();
+		else if (!topic) section.about += token.raw.trim().replaceAll("`", "");
 		else if (token.type === "html" && token.raw.startsWith("<!-- search: ")) topic.search = token.raw.trim().slice(13, -4);
 		else topic.tokens.push(token);
 	}
@@ -132,9 +134,9 @@ function toBlocks(tokens: Token[], name: string, link: (to: string) => string, f
 			else blocks.push({ type: "tables", tables: [table] });
 		} else if (token.type === "code") {
 			const { lang = "", text } = token as Tokens.Code;
-			const [, language, file] = /^(gradle|java) (\S+\.\w+)$/.exec(lang) ?? [];
+			const [, language, file] = /^(gradle|java|yaml) (\S+\.\w+)$/.exec(lang) ?? [];
 			if (file) {
-				blocks.push({ type: "file", name: file, language: language as "gradle" | "java", text });
+				blocks.push({ type: "file", name: file, language: language as FileLanguage, text });
 			} else if (lang === "java") {
 				const whole = /public class (\w+) extends Script/.exec(text)?.[1];
 				const short = name + (++examples === 1 ? "" : examples);

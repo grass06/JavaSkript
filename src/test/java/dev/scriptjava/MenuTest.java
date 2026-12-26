@@ -11,11 +11,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.scriptjava.internal.ScriptClassLoader;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
@@ -138,6 +142,101 @@ class MenuTest extends RunningScriptTest {
 		// Nobody would stop them from taking the icons out of this one.
 		menu.open(steve.player());
 		assertNull(steve.open.holder);
+	}
+
+	private List<String> shown() {
+		return Stream.of(steve.open.items).map(String::valueOf).toList();
+	}
+
+	/** Who sees this menu has 2 rows, with a close button at the bottom left. */
+	private Menu listOf(int amount) {
+		return runtime.menu("List", 2).button(9, new FakeItem("close"), player -> player.closeInventory())
+				.list(IntStream.range(0, amount).boxed().toList(), number -> new FakeItem("" + number), (player, number) -> heard.add("chose " + number));
+	}
+
+	@Test
+	void aListTakesTheEmptySlots() {
+		listOf(12).fill(Material.GLASS).open(steve.player());
+		assertEquals(List.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "close", "9", "10", "11"), shown().subList(0, 13));
+		assertEquals("GLASS", shown().get(13));
+		click(10, ClickType.LEFT);
+		click(14, ClickType.LEFT);
+		platform.tick(1);
+		assertEquals(List.of("chose 9"), heard);
+	}
+
+	@Test
+	void aLongListHasPages() {
+		listOf(20).fill(Material.GLASS).open(steve.player());
+		String next = "ARROW <white><lang:spectatorMenu.next_page> <gray>";
+		String previous = "ARROW <white><lang:spectatorMenu.previous_page> <gray>";
+		String glass = "GLASS";
+		assertEquals(List.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "close", glass, glass, glass, glass, glass, glass, glass, next + "2 / 3"), shown());
+		click(17, ClickType.LEFT);
+		platform.tick(1);
+		assertEquals(List.of("9", "10", "11", "12", "13", "14", "15", "16", "17", "close", previous + "1 / 3"), shown().subList(0, 11));
+		assertEquals(next + "3 / 3", shown().getLast());
+		click(17, ClickType.LEFT);
+		// A second fast click is still on the old page.
+		click(17, ClickType.LEFT);
+		platform.tick(1);
+		assertEquals(List.of("18", "19", glass, glass), shown().subList(0, 4));
+		assertEquals(glass, shown().getLast());
+		click(1, ClickType.LEFT);
+		platform.tick(1);
+		click(10, ClickType.LEFT);
+		platform.tick(1);
+		click(0, ClickType.LEFT);
+		platform.tick(1);
+		assertEquals(List.of("chose 19", "chose 9"), heard);
+		assertTrue(click(17, ClickType.LEFT).isCancelled());
+	}
+
+	@Test
+	void aMenuWithOneRowCanHavePagesToo() {
+		runtime.menu("Small", 1).list(List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"), FakeItem::new, (player, letter, click) -> heard.add(letter + click))
+				.open(steve.player());
+		assertEquals(List.of("null", "a", "b", "c", "d", "e", "f", "g"), shown().subList(0, 8));
+		click(8, ClickType.LEFT);
+		platform.tick(1);
+		assertEquals(List.of("h", "i", "j", "null"), shown().subList(1, 5));
+		click(3, ClickType.RIGHT);
+		platform.tick(1);
+		assertEquals(List.of("jRIGHT"), heard);
+	}
+
+	private void closes(InventoryCloseEvent.Reason reason) {
+		platform.fire(new InventoryCloseEvent(steve.player().getOpenInventory(), reason));
+	}
+
+	@Test
+	void closingRunsCode() {
+		menu.onClose(player -> heard.add("closed by " + player.getName()));
+		closes(InventoryCloseEvent.Reason.OPEN_NEW);
+		platform.tick(1);
+		assertEquals(List.of(), heard);
+		closes(InventoryCloseEvent.Reason.PLAYER);
+		assertEquals(List.of(), heard);
+		platform.tick(1);
+		assertEquals(List.of("closed by Steve"), heard);
+		// There's no next tick for them.
+		closes(InventoryCloseEvent.Reason.DISCONNECT);
+		assertEquals(2, heard.size());
+		runtime.close();
+		closes(InventoryCloseEvent.Reason.PLUGIN);
+		platform.tick(1);
+		assertEquals(2, heard.size());
+	}
+
+	@Test
+	void listsThatCantWorkAreExplained() {
+		List<String> many = IntStream.range(0, 30).mapToObj(String::valueOf).toList();
+		assertEquals("There's a list in this menu already. When something changed, make a new menu and open that.",
+				assertThrows(IllegalStateException.class, () -> listOf(1).list(List.of("x"), FakeItem::new, (player, thing) -> {})).getMessage());
+		Menu full = runtime.menu("Full", 2);
+		for (int slot = 9; slot < 17; slot++) full.item(slot, icon);
+		assertEquals("The list has 30 things and doesn't fit in this menu. For more pages it needs two empty slots for arrows in the last row,"
+				+ " and at least one for the list.", assertThrows(IllegalStateException.class, () -> full.list(many, FakeItem::new, (player, thing) -> {})).getMessage());
 	}
 
 	@Test

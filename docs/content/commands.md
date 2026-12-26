@@ -62,6 +62,7 @@ What's in `< >` has to be there. What's in `[ ]` can be left out. Then say what 
 | `<item>` | An item like bread | `args.item("item")` |
 | `<world>` | A world | `args.world("world")` |
 | `<players>` | One or more players, like Steve or `@a` | `args.players("players")` |
+| `<offlineplayer>` | Someone who was here before, also when they're gone now | `args.offlinePlayer("offlineplayer")` |
 | `<entity>` | One player, animal or anything else, like `@n[type=cow]` | `args.entity("entity")` |
 | `<targets>` | One or more of them, like `@e[type=cow]` | `args.entities("targets")` |
 | `<location>` | A place like `10 64 10` or `~ ~5 ~` | `args.location("location")` |
@@ -160,27 +161,35 @@ When someone gets it wrong, they see what there is:
 
 ## find a player
 
-<!-- search: target other online name exact offline seen null -->
+<!-- search: target other online name exact offline offlineplayer seen null uuid last -->
 
-With `<player>` in a command there's always someone. `player(name)` is the online player with exactly that name, for names from somewhere else. It's `null` when there's nobody.
+With `<player>` in a command there's always someone who's online. `<offlineplayer>` also finds people who were here before.
+
+```java
+command("seen", "<who:offlineplayer>", (sender, args) -> {
+	OfflinePlayer who = args.offlinePlayer("who");
+	if (who.isOnline()) {
+		send(sender, "<green>" + who.getName() + " is here now.");
+		return;
+	}
+	long ticks = (System.currentTimeMillis() - who.getLastSeen()) / 50; // A tick has 50 milliseconds
+	send(sender, "<gray>" + who.getName() + " was here " + timeText(ticks) + " ago.");
+});
+
+// Their variables are there too
+command("setcoins", "<who:offlineplayer> <amount>", (sender, args) -> {
+	vars.of(args.offlinePlayer("who")).set("coins", args.number("amount"));
+	send(sender, "<green>Done.");
+}).permission("my.coins");
+```
+
+For a name from somewhere else there's `player(name)`: the online player with exactly that name. It's `null` when there's nobody.
 
 ```java
 command("admin", (sender, args) -> {
 	Player admin = player("Notch");
 	if (admin == null) send(sender, "<red>The admin isn't online.");
 	else send(sender, "<green>The admin is in " + admin.getWorld().getName() + ".");
-});
-
-// This one also finds players who aren't online
-command("seen", "<name>", (sender, args) -> {
-	OfflinePlayer other = Bukkit.getOfflinePlayerIfCached(args.text("name"));
-	if (other == null) {
-		send(sender, "<red>Nobody knows " + escape(args.text("name")) + ".");
-		return;
-	}
-	Instant last = Instant.ofEpochMilli(other.getLastSeen());
-	long hours = Duration.between(last, Instant.now()).toHours();
-	send(sender, "<gray>" + other.getName() + " was here " + hours + " hours ago.");
 });
 ```
 

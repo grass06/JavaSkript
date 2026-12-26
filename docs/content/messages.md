@@ -1,6 +1,6 @@
 # messages
 
-Text with colors and links, titles, boss bars, sidebars and sounds.
+Text with colors and links, questions, titles, boss bars, sidebars and sounds.
 
 ## send
 
@@ -122,12 +122,12 @@ playerCommand("shout", "<message...>", (player, args) -> {
 
 <!-- search: placeholderapi papi percent %player_name% luckperms prefix vault tab own expansion other plugins -->
 
-With the plugin [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) you can use what other plugins know, like `%player_name%` or `%luckperms_prefix%`. `send`, `broadcast` and `sidebar` fill them in by themselves, for everyone who sees it their own. For other text there's `placeholders`.
+With the plugin [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) you can use what other plugins know, like `%player_name%` or `%luckperms_prefix%`. `send`, `broadcast`, `title`, `sidebar` and everything else on this page fill them in by themselves, for everyone who sees it their own. For other text there's `placeholders`.
 
 ```java
 playerCommand("whoami", (player, args) -> {
 	send(player, "<gray>You're <white>%player_name%<gray> with %player_ping% ms");
-	player.sendActionBar(text(placeholders(player, "<gray>Level %player_level%")));
+	actionBar(player, "<gray>Level %player_level%");
 });
 
 // Everyone sees the prefix of the player who joined, not their own
@@ -151,24 +151,124 @@ every(seconds(1), () -> {
 });
 ```
 
+## ask
+
+<!-- search: question answer chat input type wait reply prompt conversation -->
+
+`ask` asks a player something. What they write next in the chat is the answer, and nobody else sees it.
+
+```java
+playerCommand("petname", (player, args) -> {
+	ask(player, "<yellow>What's your pet called?", answer -> {
+		vars.of(player).set("pet", answer);
+		send(player, "<green>I like the name " + escape(answer) + "!");
+	});
+});
+```
+
+After a minute without an answer, the player can chat normally again.
+
+In [steps](time.md#steps), `ask` can give the answer back. That's shorter when you want to know more than one thing.
+
+```java
+playerCommand("newpet", (player, args) -> steps(player, () -> {
+	String animal = ask(player, "<yellow>What animal is it?");
+	String name = ask(player, "<yellow>And what's its name?");
+	broadcast("<gold>" + player.getName() + " has a new pet: " + escape(name + " the " + animal) + "!");
+}));
+```
+
+## form
+
+<!-- search: dialog window gui input text box checkbox slider dropdown option choice number settings report fill in -->
+
+`form` makes a window where players can fill something in. Each thing has a name, and with that name `answers` has what they filled in.
+
+```java
+playerCommand("bug", (player, args) -> {
+	form("<red>Something doesn't work")
+			.line("<gray>Only the staff sees this.")
+			.text("where", "Where is it?")
+			.choice("how", "How bad is it?", "I don't mind", "It's annoying", "I can't play")
+			.longText("what", "What happens?")
+			.button("<green>Send", (user, answers) -> {
+				log(user.getName() + " found something: " + answers);
+				send(user, "<green>We'll look at " + escape(answers.text("where")) + ". Thanks!");
+			})
+			.button("Cancel", user -> {})
+			.open(player);
+});
+```
+
+[`scripts/Report.java`](scripts.md#reportjava) is a bigger one.
+
+There are also checkboxes, and sliders for numbers. The last thing in these is what's filled in already.
+
+```java
+playerCommand("settings", (player, args) -> {
+	PlayerVariables settings = vars.of(player);
+	form("<gold>Settings")
+			.checkbox("music", "Play music", settings.getBoolean("music"))
+			.slider("volume", "How loud?", 1, 10, settings.getInt("volume", 5))
+			.button("<green>Save", (user, answers) -> {
+				settings.set("music", answers.checked("music"));
+				settings.set("volume", answers.number("volume"));
+			})
+			.open(player);
+});
+```
+
+With Escape a player closes the form, and then nothing runs.
+
+## yes or no
+
+<!-- search: confirm confirmation are you sure question delete accept -->
+
+`confirm` shows the question with the buttons "Yes" and "No". The code only runs for yes.
+
+```java
+playerCommand("reset", (player, args) -> {
+	confirm(player, "<red>Do you want to lose all your coins?", user -> {
+		vars.of(user).delete("coins");
+		send(user, "<gray>You have nothing now.");
+	});
+});
+```
+
+In [steps](time.md#steps) it can also be in an `if`: `if (confirm(player, "Sure?"))`. There, Escape counts as no.
+
 ## title
 
-<!-- search: subtitle big text screen fade -->
+<!-- search: subtitle big text screen fade seconds stay -->
 
-The big text in the middle of the screen, with a smaller line below it.
+The big text in the middle of the screen, with a smaller line below it. Either of them can be empty.
 
 ```java
 playerCommand("levelup", (player, args) -> {
-	player.showTitle(Title.title(text("<gold>Level up!"), text("<gray>You're level 5 now")));
+	title(player, "<gold>Level up!", "<gray>You're level 5 now");
 });
 
+// It stays for 8 seconds, and it doesn't fade in
 playerCommand("warning", (player, args) -> {
-	// How long it fades in, stays and fades out
-	Title.Times times = Title.Times.times(
-			Duration.ZERO, Duration.ofSeconds(8), Duration.ofSeconds(1));
-	player.showTitle(Title.title(text("<red>Stop!"), text(""), times));
+	title(player, "<red>Stop!", "", seconds(8));
 });
 ```
+
+Like `send` it also takes a whole world, and `title(Bukkit.getServer(), ...)` is for everyone.
+
+## book
+
+<!-- search: book read pages rules help guide written openbook -->
+
+`book` opens a book that a player can read. Every text is a page. They don't get an item, and clicks on the text work like in the chat.
+
+```java
+playerCommand("rulebook", (player, args) -> book(player,
+		"<dark_red><bold>Rules</bold><newline><newline><black>1. Be nice<newline>2. Don't steal",
+		"<black>More about us:<newline><newline><blue><click:open_url:'https://example.com'>Our website</click>"));
+```
+
+About 14 lines fit on a page.
 
 ## action bar
 
@@ -180,33 +280,28 @@ The line above the hotbar. It fades after 2 seconds, so send it again to keep it
 every(seconds(1), () -> {
 	for (Player player : players()) {
 		int height = player.getLocation().getBlockY();
-		player.sendActionBar(text("<gray>Height: <yellow>" + height));
+		actionBar(player, "<gray>Height: <yellow>" + height);
 	}
 });
 ```
 
 ## boss bar
 
-<!-- search: bossbar progress bar top timer -->
+<!-- search: bossbar progress bar top timer health color -->
 
-The bar at the top of the screen. How full it is goes from 0 to 1.
+The bar at the top of the screen. How full it is goes from 0 to 1. Use it again when something changed.
 
 ```java
 playerCommand("storm", (player, args) -> {
-	BossBar bar = BossBar.bossBar(text("<red>A storm is coming"), 1,
-			BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
-	player.showBossBar(bar);
-
-	every(seconds(1), timer -> {
-		if (bar.progress() > 0.1) {
-			bar.progress(bar.progress() - 0.1f);
-		} else {
-			player.hideBossBar(bar);
-			timer.cancel();
-		}
+	repeat(11, seconds(1), i -> {
+		double left = 1 - i / 10.0;
+		if (left > 0) bossBar(player, "<red>A storm is coming", left, BossBar.Color.RED);
+		else hideBossBar(player);
 	});
 });
 ```
+
+Without a color it's white. The others are `BLUE`, `GREEN`, `PINK`, `PURPLE`, `RED` and `YELLOW`. A script has one bar for each player, and it's gone when the script is.
 
 ## sidebar
 
@@ -227,37 +322,95 @@ every(seconds(1), () -> {
 
 The lines can also be a `List<String>`. `hideSidebar(player)` takes it away again, like in [`scripts/Sidebar.java`](scripts.md#sidebarjava).
 
-A player only sees one scoreboard at a time. While the sidebar is there, the server's own one isn't, so the colors of its teams don't show.
+Teams and numbers next to names, like the ones from `/team` and `/scoreboard`, stay as they are.
 
 ## sound
 
-<!-- search: play music noise volume pitch -->
-
-The numbers are how loud it is, and how high: 0.5 is low, 1 is normal and 2 is high.
+<!-- search: play music noise volume pitch note anvil ding -->
 
 ```java
 playerCommand("ding", (player, args) -> {
 	// Only this player hears it
-	player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1.5f);
+	sound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP);
 });
 
 playerCommand("anvil", (player, args) -> {
-	// Everyone close by hears it
-	player.getWorld().playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 1, 1);
+	// It comes from a place, and everyone who's near hears it
+	sound(player.getLocation(), Sound.BLOCK_ANVIL_LAND);
 });
 ```
 
+Two numbers say how loud it is, and how high: 0.5 is low, 1 is normal and 2 is high.
+
+```java
+playerCommand("scale", (player, args) -> steps(player, () -> {
+	for (double pitch = 0.5; pitch <= 2; pitch += 0.1) {
+		sound(player, Sound.BLOCK_NOTE_BLOCK_HARP, 1, pitch);
+		pause(ticks(3));
+	}
+}));
+```
+
+`players().forEach(player -> sound(player, Sound.ENTITY_ENDER_DRAGON_GROWL))` is for everyone on the server.
+
+It can also be [a sound of your own](textures.md#your-own-sounds).
+
 ## tab list
 
-<!-- search: tablist header footer player list -->
+<!-- search: tablist header footer player list name ping -->
 
-The text above and below the list of players.
+The text above and below the list of players. Like with the sidebar, use it again when something changed.
+
+```java
+every(seconds(5), () -> {
+	for (Player player : players()) {
+		tabList(player, "<gold><bold>My server",
+				"<gray>Online: <green>" + players().size()
+						+ "<newline><gray>Ping: <green>" + player.getPing() + " ms");
+	}
+});
+
+// The names in the list itself
+on(PlayerJoinEvent.class, event -> {
+	Player player = event.getPlayer();
+	player.playerListName(text("<green>" + player.getName()));
+});
+```
+
+## name tag
+
+<!-- search: nametag above head prefix suffix rank team color hide name glow scoreboard tab list order -->
+
+What everyone sees above a player's head. `<name>` is where their name goes.
 
 ```java
 on(PlayerJoinEvent.class, event -> {
 	Player player = event.getPlayer();
-	player.sendPlayerListHeader(text("<gold>My server"));
-	player.sendPlayerListFooter(text("<gray>Hi " + player.getName()));
-	player.playerListName(text("<green>" + player.getName()));
+	if (player.hasPermission("my.staff")) nameTag(player, "<red>[Staff] <white><name>");
+	else nameTag(player, "<gray><name>");
 });
 ```
+
+It's in the tab list too, and in what the game says about them, like "[Staff] Steve drowned". For the chat, see [chat](events.md#chat).
+
+The name in the middle always is the real one. It can have one of the 16 colors that the game has names for, and others turn into the closest of those. With `player.setGlowing(true)` they also glow in that color.
+
+Use it again when something changed. An empty text hides the name, and `resetNameTag` gives them the usual one back.
+
+```java
+every(seconds(5), () -> {
+	for (Player player : players()) {
+		nameTag(player, "<aqua><name> <gray>(level " + player.getLevel() + ")");
+	}
+});
+
+playerCommand("hidename", (player, args) -> {
+	nameTag(player, "");
+	send(player, "<gray>Nobody sees your name for a minute.");
+	later(minutes(1), () -> resetNameTag(player));
+});
+```
+
+[`scripts/Ranks.java`](scripts.md#ranksjava) uses this for ranks.
+
+A player can only be in one team. If you use the game's own `/team`, whoever has a name tag isn't in their team as long as they have it.

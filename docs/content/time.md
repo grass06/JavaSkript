@@ -6,7 +6,7 @@ Wait, repeat, count down, and do slow things next to the server.
 
 <!-- search: wait delay after schedule once ticks seconds minutes -->
 
-Only the code inside waits. What comes after `later` runs right away, unlike after `wait` in Skript.
+Only the code inside waits. What comes after `later` runs right away. If you want `wait` like in Skript, use [steps](#steps).
 
 ```java
 playerCommand("wait", (player, args) -> {
@@ -30,8 +30,7 @@ The first time is after one period. It stops when the script is gone.
 List<String> tips = List.of("Use /spawn to get back.", "Read the /rules.", "Vote daily!");
 
 every(minutes(5), () -> {
-	String tip = tips.get(ThreadLocalRandom.current().nextInt(tips.size()));
-	broadcast("<gold>Tip: <yellow>" + tip);
+	broadcast("<gold>Tip: <yellow>" + random(tips));
 });
 ```
 
@@ -51,12 +50,57 @@ playerCommand("tower", (player, args) -> {
 // Leaves a trail for 10 seconds, or until they leave
 playerCommand("trail", (player, args) -> repeat(100, ticks(2), (i, timer) -> {
 	if (player.isOnline()) {
-		player.getWorld().spawnParticle(Particle.FLAME, player.getLocation(), 1, 0, 0, 0, 0);
+		particles(Particle.FLAME, player.getLocation());
 	} else {
 		timer.cancel();
 	}
 }));
 ```
+
+## steps
+
+<!-- search: wait pause delay sequence one after the other cutscene story quest dialog talk until answer loop while -->
+
+In `steps`, everything below a `pause` waits, like with `wait` in Skript.
+
+```java
+// A little tour for new players
+playerCommand("tour", (player, args) -> steps(player, () -> {
+	send(player, "<gold>Guide: <white>Welcome! Sneak when you're ready.");
+	pauseUntil(() -> player.isSneaking());
+	send(player, "<gold>Guide: <white>Good. Here's something to eat.");
+	player.give(ItemStack.of(Material.BREAD, 3));
+	pause(seconds(3));
+
+	String name = ask(player, "<gold>Guide: <white>What should I call you?");
+	send(player, "<gold>Guide: <white>Nice to meet you, " + escape(name) + "!");
+	if (confirm(player, "Do you want to see the spawn?")) {
+		player.teleport(player.getWorld().getSpawnLocation());
+	}
+}));
+```
+
+- `pauseUntil` waits until something is true. It looks every tick.
+- `ask` and `confirm` give the answer back when there's no `->` in them. When a player doesn't answer in a minute, the steps stop there. For `confirm` they have all the time they want.
+- With `steps(player, () -> ...)` they stop when that player leaves. With only `steps(() -> ...)` they go on.
+- What's below the steps doesn't wait for them. It runs at the first `pause`. To cancel an event, do that before the first `pause`.
+
+`steps` gives you a [task](#stop), like `later`, so you can stop them. They also stop when the script reloads. What's in `finally` runs in any case, so that's the place to clean up:
+
+```java
+playerCommand("levitate", (player, args) -> steps(player, () -> {
+	player.setGravity(false);
+	player.setVelocity(new Vector(0, 0.3, 0));
+	try {
+		pause(seconds(5));
+	} finally {
+		// Also when they leave, or when the script reloads
+		player.setGravity(true);
+	}
+}));
+```
+
+Every one that waits needs a bit of memory, so there can be 500 at the same time. For something that happens every tick, `every` is faster.
 
 ## stop
 
@@ -76,7 +120,7 @@ public class Hearts extends Script {
 				timer.cancel();
 				return;
 			}
-			player.getWorld().spawnParticle(Particle.NOTE, player.getEyeLocation(), 1);
+			particles(Particle.NOTE, player.getEyeLocation());
 		}));
 
 		// The first time it starts, the second time it stops
@@ -98,55 +142,79 @@ public class Hearts extends Script {
 
 <!-- search: 3 2 1 go start game timer -->
 
-It runs 6 times: 5 numbers, and then the start.
+These are [steps](#steps), so the code can wait in the middle.
 
 ```java
-command("start", (sender, args) -> {
-	repeat(6, seconds(1), i -> {
-		if (i < 5) broadcast("<yellow>" + (5 - i) + "...");
-		else broadcast("<green><bold>Go!");
-	});
-}).permission("my.start");
+command("start", (sender, args) -> steps(() -> {
+	for (int i = 5; i > 0; i--) {
+		broadcast("<yellow>" + i + "...");
+		pause(seconds(1));
+	}
+	broadcast("<green><bold>Go!");
+})).permission("my.start");
 ```
 
 ## every day
 
-<!-- search: daily clock hour date time of day schedule midnight -->
+<!-- search: daily clock hour date time of day schedule midnight reset -->
 
-Checks the clock of the server's computer. The variable keeps it to once a day, also after a restart.
+By the clock of the server's computer. When the server is off at that time, it runs as soon as the server is back.
 
 ```java
-every(seconds(20), () -> {
-	LocalDateTime now = LocalDateTime.now();
-	String today = now.toLocalDate().toString();
-	if (now.getHour() >= 20 && !today.equals(vars.getString("happyhour.last"))) {
-		vars.set("happyhour.last", today);
-		broadcast("<gold>It's 8 o'clock. Happy hour!");
+everyDay("20:00", () -> broadcast("<gold>It's 8 o'clock. Happy hour!"));
+
+// Everyone can open a chest again
+everyDay("0:00", () -> vars.delete("chestopened"));
+```
+
+## cooldown
+
+<!-- search: wait again delay limit spam dash ability timer left -->
+
+`onCooldown` is true while a player still has to wait. When they don't, it's false and their time starts. For commands there's [a shorter way](commands.md#cooldown).
+
+```java
+// Sneak to jump forward, but only every 5 seconds
+on(PlayerToggleSneakEvent.class, event -> {
+	Player player = event.getPlayer();
+	if (!event.isSneaking()) return;
+	if (onCooldown("dash", player, seconds(5))) {
+		String left = timeText(cooldownLeft("dash", player));
+		actionBar(player, "<red>Wait " + left + ".");
+		return;
 	}
+	player.setVelocity(player.getLocation().getDirection().multiply(1.5));
 });
 ```
 
+`cooldownLeft` is in ticks, and `timeText` turns that into something like "4 seconds". `resetCooldown("dash", player)` lets them go again right away. A restart doesn't change any of it.
+
 ## async
 
-<!-- search: website http download url api file slow lag thread sync json -->
+<!-- search: website http download url api file database slow lag thread sync -->
 
-Slow code, like getting something from a website, would stop the whole server until it's done. `async` runs it next to the server. Players, blocks and most other things only work on the server's own thread, so go back with `sync` for those.
+Slow code, like looking through a lot of files, would stop the whole server until it's done. `async` runs it next to the server. Players, blocks and most other things only work on the server's own thread, so go back with `sync` for those.
 
 ```java
-import java.io.InputStream;
-import java.net.URI;
-import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
-public class Wisdom extends Script {
+public class WorldSize extends Script {
 	@Override
 	public void load() {
-		playerCommand("wisdom", (player, args) -> async(() -> {
-			URL website = URI.create("https://api.github.com/zen").toURL();
-			try (InputStream page = website.openStream()) {
-				String text = new String(page.readAllBytes());
-				sync(() -> send(player, "<gray>" + escape(text)));
-			}
-		}));
+		playerCommand("worldsize", (player, args) -> {
+			Path folder = player.getWorld().getWorldPath();
+			async(() -> {
+				long bytes = 0;
+				try (Stream<Path> files = Files.walk(folder)) {
+					for (Path file : files.toList()) bytes += Files.size(file);
+				}
+				long megabytes = bytes / 1_000_000;
+				sync(() -> send(player, "<gray>This world has " + megabytes + " MB."));
+			});
+		});
 	}
 }
 ```
+
+To get something from a website, there's [`fetch`](server.md#websites). It does all of this for you.

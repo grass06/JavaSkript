@@ -6,7 +6,7 @@ Do something when a player joins, clicks, chats or breaks a block.
 
 <!-- search: on join quit leave event player message first -->
 
-`on` runs code every time something happens. The event knows who and what it was about. The [list](#list) has the ones you need most.
+`on` runs code every time something happens. The event knows who and what it was about. The [list](#list) has the ones you need most, and [`/script events`](#find-an-event) finds the others.
 
 ```java
 on(PlayerJoinEvent.class, event -> {
@@ -61,7 +61,7 @@ on(EntityDamageByEntityEvent.class, event -> {
 
 // One in ten zombies drops a diamond
 on(EntityDeathEvent.class, event -> {
-	if (event.getEntity() instanceof Zombie && Math.random() < 0.1) {
+	if (event.getEntity() instanceof Zombie && chance(10)) {
 		event.getDrops().add(ItemStack.of(Material.DIAMOND));
 	}
 });
@@ -85,14 +85,14 @@ on(EntityDamageByEntityEvent.class, event -> {
 	if (attacker instanceof Player player
 			&& event.getEntity() instanceof LivingEntity victim) {
 		double left = Math.max(0, victim.getHealth() - event.getFinalDamage());
-		player.sendActionBar(text("<red>" + Math.round(left) + " health left"));
+		actionBar(player, "<red>" + Math.round(left) + " health left");
 	}
 });
 ```
 
 ## clicks
 
-<!-- search: right click left click interact item hand block entity use -->
+<!-- search: right click left click interact item hand block entity use spawn protection op not working -->
 
 `PlayerInteractEvent` is for clicks in the air or on a block. Most right-clicks run it twice, once for each hand.
 
@@ -113,31 +113,26 @@ on(PlayerInteractEntityEvent.class, event -> {
 });
 ```
 
+Close to the world's spawn, Minecraft itself only lets operators click on blocks. If something works for you but not for others there, put `spawn-protection=0` in `server.properties`.
+
 ## chat
 
-<!-- search: message format prefix filter swear asyncchatevent mute -->
+<!-- search: message format prefix filter swear asyncchatevent mute plain -->
 
-Chat has its own thread. Sending messages and using `vars` is fine there, but use `sync` before you do something in the world.
+`plain` turns a message into normal text. Chat has its own thread. Sending messages and using `vars` is fine there, but use `sync` before you do something in the world.
 
 ```java
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+on(AsyncChatEvent.class, event -> {
+	Player player = event.getPlayer();
+	String message = plain(event.message());
 
-public class ChatWords extends Script {
-	@Override
-	public void load() {
-		on(AsyncChatEvent.class, event -> {
-			Player player = event.getPlayer();
-			String message = PlainTextComponentSerializer.plainText().serialize(event.message());
-
-			if (message.toLowerCase().contains("noob")) {
-				event.setCancelled(true);
-				send(player, "<red>Be nice.");
-			} else if (message.equals("boom")) {
-				sync(() -> player.getWorld().strikeLightningEffect(player.getLocation()));
-			}
-		});
+	if (message.toLowerCase().contains("noob")) {
+		event.setCancelled(true);
+		send(player, "<red>Be nice.");
+	} else if (message.equals("boom")) {
+		sync(() -> player.getWorld().strikeLightningEffect(player.getLocation()));
 	}
-}
+});
 ```
 
 [`scripts/Chat.java`](scripts.md#chatjava) changes how messages look.
@@ -157,6 +152,22 @@ on(BlockBreakEvent.class, EventPriority.MONITOR, event -> {
 	vars.of(event.getPlayer()).add("blocks", 1);
 });
 ```
+
+## find an event
+
+<!-- search: which name what happens show watch log debug unknown discover script events -->
+
+Not sure which event you need? Use `/script events`, and do in the game what it's about. For 10 seconds you see what happens, here when someone breaks a block:
+
+```chat
+<gold>Do something in the game now. For 10 seconds I'll show what happens. A click copies the code for it.
+  <yellow>PlayerInteractEvent
+  <yellow>BlockBreakEvent
+  <yellow>BlockDropItemEvent
+<gold>That's it.
+```
+
+Point at one with the mouse to see what the event knows, like `event.getBlock() = STONE at 10 64 -3`, and what you can change. A click copies the `on(...)` for your script.
 
 ## list
 

@@ -1,6 +1,6 @@
 # variables
 
-Keep numbers, text, places and items, also after a restart.
+Keep numbers, text, places, items and more, also after a restart.
 
 ## set and get
 
@@ -53,7 +53,7 @@ command("price", (sender, args) -> {
 
 ## all getters
 
-<!-- search: getint getlong getdouble getboolean getstring getlocation getitemstack getlist default fallback type class -->
+<!-- search: getint getlong getdouble getboolean getstring getlocation getitemstack getlist getmap default fallback type class -->
 
 Every type has its own way to read it. The second value is what you get when the variable isn't set.
 
@@ -66,12 +66,13 @@ command("settings", (sender, args) -> {
 	String motto = vars.getString("motto", "Have fun!");
 	List<String> staff = vars.getList("staff");   // empty when it isn't set
 	Location spawn = vars.getLocation("spawn");   // null when it isn't set
-	ItemStack prize = vars.getItemStack("prize"); // null too
+	ItemStack prize = vars.getItemStack("prize", ItemStack.of(Material.CAKE));
 
-	// Anything else
-	BoundingBox arena = vars.get("arena", BoundingBox.class);
+	// Anything else that fits in a variable
+	Sound music = vars.get("music", Sound.class, Sound.MUSIC_CREATIVE);
+	BoundingBox arena = vars.get("arena", BoundingBox.class); // null when it isn't set
 	Object something = vars.get("something");
-	log(Arrays.asList(lives, time, speed, open, motto, staff, spawn, prize, arena, something));
+	log(Arrays.asList(lives, time, speed, open, motto, staff, spawn, prize, music, arena, something));
 });
 ```
 
@@ -139,9 +140,9 @@ command("resetgifts", (sender, args) -> {
 
 ## lists
 
-<!-- search: list array add remove size contains map copy -->
+<!-- search: list array map add remove size contains copy inventory contents kit prices -->
 
-Reading a list gives you a copy. Set it again after you changed it. The same goes for locations and items.
+Reading a list gives you a copy. Set it again after you changed it. The same goes for maps, locations and items.
 
 ```java
 command("todo", "[what...]", (sender, args) -> {
@@ -151,6 +152,38 @@ command("todo", "[what...]", (sender, args) -> {
 		vars.set("todo", todo);
 	}
 	for (String line : todo) send(sender, "<gray>- " + escape(line));
+});
+```
+
+A list or map can have anything in it that [fits](#what-fits). If that isn't text or numbers, say what it is when you read it. A list of players only gives you the ones who are online.
+
+```java
+playerCommand("jointeam", (player, args) -> {
+	List<UUID> team = vars.getList("team", UUID.class);
+	if (!team.contains(player.getUniqueId())) team.add(player.getUniqueId());
+	vars.set("team", team);
+	for (Player member : vars.getList("team", Player.class)) {
+		send(member, "<green>" + player.getName() + " is in your team.");
+	}
+});
+
+command("setprice", "<item> <price:0.01..1000.0>", (sender, args) -> {
+	Map<Material, Double> prices = vars.getMap("prices", Material.class, Double.class);
+	prices.put(args.item("item"), args.decimal("price"));
+	vars.set("prices", prices);
+}).permission("my.setprice");
+```
+
+A whole inventory is an array, and that works too:
+
+```java
+playerCommand("kit", "save", (player, args) -> {
+	vars.set("kit", player.getInventory().getContents());
+}).permission("my.savekit");
+
+playerCommand("kit", (player, args) -> {
+	if (!vars.has("kit")) return;
+	player.getInventory().setContents(vars.get("kit", ItemStack[].class));
 });
 ```
 
@@ -184,11 +217,59 @@ playerCommand("kept", (player, args) -> {
 });
 ```
 
+## items, mobs and blocks
+
+<!-- search: nbt pdc persistent data container metadata tag custom item entity mob block chest chunk world claim lock owner stattrak -->
+
+Not only players have their own variables. `vars.of(...)` also takes an item, a mob, a block, a chunk or a world. They stay with it: an item keeps them in a chest, on the ground and after a restart.
+
+```java
+// A weapon that counts its kills
+on(EntityDeathEvent.class, event -> {
+	Player killer = event.getEntity().getKiller();
+	if (killer == null) return;
+	ItemStack weapon = killer.getInventory().getItemInMainHand();
+	if (weapon.isEmpty()) return;
+	long kills = vars.of(weapon).add("kills", 1);
+	weapon.lore(List.of(text("<red>" + kills + " kills")));
+});
+
+// Only the one who put down a chest can open it
+on(BlockPlaceEvent.class, event -> {
+	if (event.getBlock().getType() != Material.CHEST) return;
+	vars.of(event.getBlock()).set("owner", event.getPlayer());
+});
+on(PlayerInteractEvent.class, event -> {
+	if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+	UUID owner = vars.of(event.getClickedBlock()).get("owner", UUID.class);
+	if (owner == null || owner.equals(event.getPlayer().getUniqueId())) return;
+	event.setCancelled(true);
+	send(event.getPlayer(), "<red>This isn't your chest.");
+});
+
+// A name for a piece of land of 16 by 16 blocks
+playerCommand("nameland", "<name...>", (player, args) -> {
+	vars.of(player.getChunk()).set("name", args.text("name"));
+});
+playerCommand("whereami", (player, args) -> {
+	String name = vars.of(player.getChunk()).getString("name", "nowhere");
+	send(player, "<gray>This is " + escape(name) + ".");
+});
+```
+
+[`scripts/Claims.java`](scripts.md#claimsjava) uses this for land that's yours.
+
+- Two items only stack when their variables are the same.
+- A block loses them when it breaks, or when it becomes another block. A piston takes them along.
+- When a mob dies or a world is deleted, they're gone too.
+- These are always saved, so their names can't start with a `-`.
+- For a player it's always [the player's own](#for-each-player), also in `vars.of(event.getEntity())`.
+
 ## only in memory
 
 <!-- search: memory temporary ram minus dash not saved share scripts player entity object -->
 
-A name that starts with `-` isn't saved, so it's gone after a restart. It's still there after a reload, and other scripts can use it too. It can hold anything, also what [can't be saved](#what-fits), like a moment.
+A name that starts with `-` isn't saved, so it's gone after a restart. It's still there after a reload, and other scripts can use it too. It can hold anything, also what [can't be saved](#what-fits).
 
 ```java
 on(PlayerJoinEvent.class, event -> {
@@ -203,35 +284,87 @@ playerCommand("session", (player, args) -> {
 });
 ```
 
-Don't keep objects of [your own classes](script.md#own-classes) in there. A reload makes new classes, and the old objects don't fit those.
+- Someone who leaves and comes back is a new `Player`. The old one in memory doesn't work any more, so leave the `-` out for players.
+- Don't keep objects of [your own classes](script.md#own-classes) in there. A reload makes new classes, and the old objects don't fit those. Only records and enums do.
 
 ## what fits
 
-<!-- search: uuid enum type save error can't save serialize convert -->
+<!-- search: uuid enum type save error can't save serialize convert player offline time date instant duration world block sound enchantment -->
 
-Numbers, text, true and false, lists and maps can be saved, and Bukkit's own types that a config file can hold: `Location`, `ItemStack`, `Vector`, `BoundingBox`, `PotionEffect`, `Color` and a few more.
+Numbers, text, true and false, [lists and maps](#lists) and [records](#records) can be saved, and also these. Say what you want to have when you read them:
 
-Turn anything else into text first, and back when you read it.
+| What | You get it with |
+|---|---|
+| A player | `vars.get("winner", Player.class)`, and that's `null` when they're offline. `OfflinePlayer.class` and `UUID.class` always work. |
+| A mob | `vars.get("pet", Wolf.class)`, `null` when it's dead or far away from everyone |
+| A `Location`, `ItemStack`, `Vector`, `BoundingBox`, `PotionEffect`, `Color` | `vars.get("effect", PotionEffect.class)` |
+| A block or a world | `vars.get("chest", Block.class)` |
+| An enum, like `Material`, `GameMode` or your own | `vars.get("mode", GameMode.class)` |
+| A sound, enchantment, biome and other things of Minecraft | `vars.get("sound", Sound.class)` |
+| A moment, date or time, like `Instant`, `LocalDate` and `Duration` | `vars.get("until", Instant.class)` |
 
 ```java
-command("winner", (sender, args) -> {
-	if (sender instanceof Player player) {
-		vars.set("winner", player.getUniqueId().toString());
-		vars.set("winnermode", player.getGameMode().name());
-	}
-	if (!vars.has("winner")) return;
-	UUID winner = UUID.fromString(vars.getString("winner"));
-	GameMode mode = GameMode.valueOf(vars.getString("winnermode"));
-	send(sender, "<gray>" + Bukkit.getOfflinePlayer(winner).getName() + " won in " + mode);
+command("freeze", "<player> <time>", (sender, args) -> {
+	Instant until = Instant.now().plusSeconds(args.time("time") / 20);
+	vars.of(args.player("player")).set("frozen", until);
+	send(sender, "<aqua>That's cold.");
+}).permission("my.freeze");
+
+on(PlayerMoveEvent.class, event -> {
+	Instant until = vars.of(event.getPlayer()).get("frozen", Instant.class);
+	if (until == null || Instant.now().isAfter(until)) return;
+	event.setCancelled(true);
+	actionBar(event.getPlayer(), "<aqua>You can't move now.");
 });
 ```
 
-If you forget that, script.java says it:
+If something can't be saved, script.java says it:
 
 ```java wrong
-command("winner", (sender, args) -> vars.set("winner", UUID.randomUUID()));
+playerCommand("save", (player, args) -> vars.set("bag", player.getInventory()));
 ```
 
 ```text
-Error in Hello.java line 4 (/winner): IllegalArgumentException: Can't save a UUID in variable 'winner'. Save numbers, text, true/false, lists, maps or Bukkit types like Location and ItemStack, or start the name with - to keep it in memory only.
+Error in Hello.java line 4 (/save): IllegalArgumentException: Can't save a CraftInventoryPlayer in variable 'bag'. Save numbers, text, true/false, lists, maps, records, enums, ids, players, times or Bukkit types like Location and ItemStack, or start the name with - to keep it in memory only.
 ```
+
+There, `player.getInventory().getContents()` is what you want.
+
+## backups
+
+<!-- search: backup restore lost go back variables.yml yesterday copy safe -->
+
+script.java saves the variables in `plugins/script.java/variables.yml`. Once a day it puts a copy in the folder `backups` next to it, and it keeps the last 7. You can change how many in the [settings](start.md#settings).
+
+To go back to one of them, stop the server first. Then copy it over `variables.yml`, and start the server again.
+
+## records
+
+<!-- search: record class object struct own type save several values together shop arena -->
+
+A [record](script.md#own-classes) keeps things together, and it can go in a variable too. Its parts can be anything that [fits](#what-fits), also lists and other records.
+
+```java
+public class Notes extends Script {
+	private record Note(String text, Location place, OfflinePlayer writer, Instant written) {}
+
+	@Override
+	public void load() {
+		playerCommand("leavenote", "<name> <text...>", (player, args) -> {
+			String name = args.text("name").replaceAll("\\W", "_");
+			vars.set("notes." + name, new Note(args.text("text"), player.getLocation(), player, Instant.now()));
+		});
+
+		command("notes", (sender, args) -> {
+			for (String name : vars.keys("notes")) {
+				Note note = vars.get("notes." + name, Note.class);
+				long days = Duration.between(note.written(), Instant.now()).toDays();
+				send(sender, "<yellow>" + escape(note.text()) + " <gray>- " + note.writer().getName()
+						+ ", " + days + " days ago");
+			}
+		});
+	}
+}
+```
+
+You can add a part to the record later. In what was saved before, that part is `null`, `0` or `false`. If you give a part another name, its old value is gone.

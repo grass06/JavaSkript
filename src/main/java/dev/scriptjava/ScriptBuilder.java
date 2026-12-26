@@ -1,12 +1,16 @@
 package dev.scriptjava;
 
+import dev.scriptjava.SourceFolder.Stamp;
 import dev.scriptjava.internal.CompileError;
 import dev.scriptjava.internal.CompileResult;
 import dev.scriptjava.internal.CompiledClass;
 import dev.scriptjava.internal.ScriptClassLoader;
 import dev.scriptjava.internal.ScriptCompiler;
 import java.lang.reflect.Modifier;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.CharacterCodingException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,29 +67,56 @@ final class ScriptBuilder {
 	private final SourceFolder sharedFiles;
 	private final ScriptCompiler compiler;
 	private final Platform platform;
-	private final ClassLoader parent;
+	private final ClassLoader server;
+	private final Libraries libraries;
+	private Map<Path, Stamp> usedLibraries = Map.of();
+	/** The server, the plugins and the libraries. */
+	private volatile ClassLoader parent;
 
-	/** @param parent where scripts find the classes of the server and of plugins */
-	ScriptBuilder(SourceFolder scripts, SourceFolder sharedFiles, ScriptCompiler compiler, Platform platform, ClassLoader parent) {
+	/** @param server where scripts find the classes of the server and of plugins */
+	ScriptBuilder(SourceFolder scripts, SourceFolder sharedFiles, ScriptCompiler compiler, Platform platform, ClassLoader server,
+			Libraries libraries) {
 		this.scripts = scripts;
 		this.sharedFiles = sharedFiles;
 		this.compiler = compiler;
 		this.platform = platform;
-		this.parent = parent;
+		this.server = server;
+		this.libraries = libraries;
+		parent = server;
 	}
 
 	/**
 	 * @param old the shared code that's in use
 	 * @param startOver whether it has to forget what it remembers, also when its files didn't change
+	 * @param newLibraries whether to look for new libraries. Only when all scripts are compiled
 	 * @param files the scripts to compile
 	 * @param needShared the ones to compile too when there's new shared code
 	 */
-	Builds build(Shared old, boolean startOver, List<ScriptFile> files, List<ScriptFile> needShared) {
+	Builds build(Shared old, boolean startOver, boolean newLibraries, List<ScriptFile> files, List<ScriptFile> needShared) {
+		if (newLibraries) findLibraries();
 		List<CompileError> errors = new ArrayList<>();
 		Shared shared = buildShared(old, startOver, errors);
 		Stream<ScriptFile> all = shared == old ? files.stream()
 				: Stream.concat(files.stream(), needShared.stream()).distinct().sorted(ScriptFile.BY_NAME);
 		return new Builds(shared, errors, all.map(file -> build(file, shared)).toList());
+	}
+
+	/** Scripts that keep running with their old version keep the old ones too. */
+	private void findLibraries() {
+		try {
+			Map<Path, Stamp> found = libraries.find();
+			if (found.equals(usedLibraries)) return;
+			compiler.useAlso(found.keySet());
+			URL[] jars = new URL[found.size()];
+			int i = 0;
+			for (Path jar : found.keySet()) jars[i++] = jar.toUri().toURL();
+			parent = found.isEmpty() ? server : new URLClassLoader("libraries", jars, server);
+			usedLibraries = found;
+			List<String> names = found.keySet().stream().map(jar -> jar.getFileName().toString()).toList();
+			if (!names.isEmpty()) platform.log(Level.INFO, "Scripts can use " + Plural.list(names, "and") + ".", null);
+		} catch (Throwable e) {
+			platform.log(Level.SEVERE, "Can't use the libraries for scripts", e);
+		}
 	}
 
 	private Shared buildShared(Shared old, boolean startOver, List<CompileError> errors) {

@@ -5,6 +5,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
 
 /** Gives the commands of scripts their names, and gives the names back to who had them when the script is gone. */
 final class CommandNames {
@@ -76,7 +77,7 @@ final class CommandNames {
 	 * @param line something that didn't work, like "home ste"
 	 * @return what to type, or null when Minecraft's own message says enough
 	 */
-	String help(String line, CommandSourceStack source) {
+	Component help(String line, CommandSourceStack source) {
 		CommandTree command = find(line.split(" ", 2)[0]);
 		return command == null ? null : command.help(line, source);
 	}

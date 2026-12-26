@@ -4,7 +4,7 @@ What the most common errors mean, and how to fix them.
 
 ## how to read them
 
-<!-- search: compile error line problem broken doesn't work syntax expected -->
+<!-- search: compile error line problem broken doesn't work syntax expected click -->
 
 When you save a script with a mistake, you see in which file and line it is, in the chat and in the console. The old version of the script keeps running until you fix it.
 
@@ -20,7 +20,7 @@ Hello.java line 5: ';' expected
                               ^
 ```
 
-The `^` points at where it went wrong. In the chat that part is red. When there's more than one error, start with the first: the others often come from it.
+The `^` points at where it went wrong. In the chat that part is red, and a click on it [opens that line in the game](start.md#edit-scripts-in-the-game). When there's more than one error, start with the first: the others often come from it.
 
 ## cannot find symbol
 
@@ -69,6 +69,53 @@ public class Count extends Script {
 			uses++;
 			send(sender, "Used " + uses + " times");
 		});
+	}
+}
+```
+
+## unreported exception
+
+<!-- search: ioexception must be caught or declared to be thrown throws try catch file read checked -->
+
+Some things can go wrong at any time, like reading a file. Java wants to know what happens then.
+
+```java wrong
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Hello extends Script {
+	@Override
+	public void load() {
+		command("fact", (sender, args) -> send(sender, random(facts())));
+	}
+
+	private List<String> facts() {
+		return Files.readAllLines(Path.of("facts.txt"));
+	}
+}
+```
+
+```text
+Hello.java line 11: unreported exception IOException; must be caught or declared to be thrown
+    return Files.readAllLines(Path.of("facts.txt"));
+                             ^
+```
+
+Write `throws Exception` behind the method, also if it's `load()`. When it goes wrong, you see that in the console, like all other errors. The code of a command, an event or a timer doesn't need it.
+
+```java
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public class Facts extends Script {
+	@Override
+	public void load() {
+		command("fact", (sender, args) -> send(sender, random(facts())));
+	}
+
+	private List<String> facts() throws Exception {
+		Path file = Path.of("facts.txt");
+		return Files.exists(file) ? Files.readAllLines(file) : List.of("There are no facts yet.");
 	}
 }
 ```
@@ -154,6 +201,36 @@ command("double", "<number>", (sender, args) -> {
 
 Errors in a running script are in the console, and in the chat of everyone with the permission `script.admin`. Others only see that something went wrong with the command.
 
+## wait
+
+<!-- search: illegalmonitorstateexception current thread is not owner sleep pause delay -->
+
+`wait` is in every Java class, but it's not the one from Skript.
+
+```java wrong
+command("ready", (sender, args) -> {
+	send(sender, "Ready?");
+	wait(seconds(3));
+	send(sender, "Go!");
+});
+```
+
+```text
+Error in Hello.java line 6 (/ready): IllegalMonitorStateException: wait is for something else in Java. Use pause(...) in steps(() -> { ... }), or later(...).
+```
+
+Code can only wait in [`steps`](time.md#steps), and there it's called `pause`.
+
+```java
+command("ready", (sender, args) -> steps(() -> {
+	send(sender, "Ready?");
+	pause(seconds(3));
+	send(sender, "Go!");
+}));
+```
+
+Don't use `Thread.sleep` either. That stops the whole server.
+
 ## asynchronous
 
 <!-- search: async thread main illegalstateexception sync -->
@@ -170,6 +247,34 @@ async(() -> {
 ```text
 Error in Hello.java line 6 (async): IllegalStateException: Asynchronous entity add!
 ```
+
+## lag
+
+<!-- search: lag slow performance tps mspt time percent profiler timings heavy info -->
+
+`/script info` shows how much of the server's time your scripts took in the last minute. With a name, you see what in that script it was:
+
+```chat
+<gold>Magnet was loaded 12 minutes ago.
+<yellow>Events: <white>PlayerJoinEvent
+<yellow>Running: <white>1 every
+<gray>It takes 4.20% of the server's time:
+  4.19% <gray>every (1200 times)
+  0.01% <gray>PlayerJoinEvent (3 times)
+```
+
+At 100% there's no time left for anything else, and the server lags. Here it's a timer that runs in every tick. Mostly you don't need that:
+
+```java
+// 4 times a second is enough for a lot of things
+every(ticks(5), () -> {
+	for (Player player : players()) {
+		if (player.isInWater()) actionBar(player, "<aqua>You're swimming");
+	}
+});
+```
+
+What has to wait for a file or a website goes in [`async`](time.md#async) or [`fetch`](server.md#websites), because the server goes on meanwhile.
 
 ## file name
 

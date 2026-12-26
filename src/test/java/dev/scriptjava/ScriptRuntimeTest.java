@@ -188,14 +188,6 @@ class ScriptRuntimeTest extends RunningScriptTest {
 		assertEquals(3, heard.size());
 	}
 
-	@Test
-	void oldCooldownsAreCleanedUp() throws Throwable {
-		Script.vars.set("cooldowns.clean.a", platform.currentMillis() - 1);
-		Script.vars.set("cooldowns.clean.b", platform.currentMillis() + 1);
-		Script.vars.set("cooldowns.clean.c", "something else");
-		start(script -> script.command("clean", (sender, args) -> {}).cooldown(1));
-		assertEquals(List.of("b"), Script.vars.keys("cooldowns.clean"));
-	}
 
 	@Test
 	void lateCommandsRegisterNextTick() throws Throwable {

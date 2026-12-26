@@ -67,6 +67,11 @@ final class Placeholders {
 		OWN.removeIf(own -> own.script == script);
 	}
 
+	/** The names of the ones of a script. */
+	static List<String> of(ScriptRuntime script) {
+		return OWN.stream().filter(own -> own.script == script).map(Own::name).distinct().sorted().toList();
+	}
+
 	static boolean areIn(String text) {
 		return PLACEHOLDER.matcher(text).find();
 	}

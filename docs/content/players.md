@@ -44,6 +44,34 @@ playerCommand("reset", (player, args) -> {
 }).permission("my.reset");
 ```
 
+## skins
+
+<!-- search: skin disguise look like someone else outfit uniform costume team nick hide identity -->
+
+`skin` gives a player the skin of any Minecraft account, and everyone sees it. `resetSkin` gives them their own one back. That also happens when they join again, or when the script reloads.
+
+```java
+playerCommand("skin", "<name>", (player, args) -> skin(player, args.text("name"))).cooldown(seconds(30));
+playerCommand("ownskin", (player, args) -> resetSkin(player));
+```
+
+Together with a [name tag](messages.md#name-tag), someone can look like a monster for a while:
+
+```java
+// Whoever is killed by a zombie becomes one
+on(PlayerRespawnEvent.class, event -> {
+	Player player = event.getPlayer();
+	EntityDamageEvent last = player.getLastDamageCause();
+	if (!(last instanceof EntityDamageByEntityEvent attack) || !(attack.getDamager() instanceof Zombie)) return;
+	skin(player, "MHF_Zombie");
+	nameTag(player, "<dark_green>Zombie <name>");
+	later(minutes(2), () -> {
+		resetSkin(player);
+		resetNameTag(player);
+	});
+});
+```
+
 ## teleport
 
 <!-- search: tp location spawn nether world coordinates teleportasync up -->
@@ -69,29 +97,133 @@ playerCommand("nether", (player, args) -> {
 });
 ```
 
+## standing still
+
+<!-- search: stand still delay move countdown teleport wait warmup moved cancel seconds combat -->
+
+Players shouldn't get away from a fight with a teleport. `standStill` makes them wait first. It counts down above their items, and when they walk away or get hurt, the code doesn't run.
+
+```java
+playerCommand("setbase", (player, args) -> {
+	vars.of(player).set("base", player.getLocation());
+	send(player, "<green>This is your base now.");
+});
+
+playerCommand("base", (player, args) -> {
+	Location base = vars.of(player).getLocation("base");
+	if (base == null) send(player, "<red>Use /setbase first.");
+	else standStill(player, seconds(3), user -> user.teleportAsync(base));
+});
+```
+
+In [steps](time.md#steps) it says whether they did.
+
+```java
+playerCommand("rest", (player, args) -> steps(player, () -> {
+	if (standStill(player, seconds(5))) player.heal(20);
+	else send(player, "<red>That didn't work. Try it somewhere safe.");
+}));
+```
+
+One step to the side is fine, more than that isn't. What players read there is in [`texts.yml`](start.md#your-own-language).
+
+## permissions
+
+<!-- search: permission rank group perk luckperms operator op allow deny give take haspermission addattachment -->
+
+`hasPermission` tells whether a player may do something, and operators may do everything. For a command there's [an option](commands.md#options).
+
+`permissions` gives them to a player. It works for the ones of your scripts, of other plugins and of the server, where they look like `minecraft.command.kick`. A `-` in front takes one away.
+
+```java
+public class Perks extends Script {
+	@Override
+	public void load() {
+		players().forEach(this::givePerks);
+		on(PlayerJoinEvent.class, event -> givePerks(event.getPlayer()));
+		on(PlayerLevelChangeEvent.class, event -> givePerks(event.getPlayer()));
+
+		playerCommand("glow", (player, args) -> {
+			player.setGlowing(!player.isGlowing());
+		}).permission("perks.glow");
+	}
+
+	private void givePerks(Player player) {
+		if (player.getLevel() >= 30) permissions(player, "perks.glow", "minecraft.command.weather");
+		else if (player.getLevel() >= 10) permissions(player, "perks.glow");
+		else permissions(player);
+	}
+}
+```
+
+When you use it again, they only have the new ones. They stay until the player leaves or the script unloads.
+
+[`scripts/Ranks.java`](scripts.md#ranksjava) has ranks with permissions.
+
+## money
+
+<!-- search: economy balance vault essentials essentialsx coins currency cash bank account pay buy sell price cost afford wallet -->
+
+`money(player)` is what a player has, also when they're offline. In a message it looks like $1,250, and `money(50)` is how an amount looks.
+
+```java
+playerCommand("diamond", (player, args) -> {
+	if (!money(player).take(50)) {
+		send(player, "<red>That costs " + money(50) + ", and you have " + money(player) + ".");
+		return;
+	}
+	player.give(ItemStack.of(Material.DIAMOND));
+	send(player, "<green>Here you go! You have " + money(player) + " left.");
+});
+
+on(EntityDeathEvent.class, event -> {
+	Player killer = event.getEntity().getKiller();
+	if (killer != null) money(killer).add(5);
+});
+```
+
+| You write | What it does |
+|---|---|
+| `money(player).get()` | How much it is, like 1250.5 |
+| `money(player).has(50)` | Whether it's 50 or more |
+| `money(player).add(50)` | Gives them 50 |
+| `money(player).take(50)` | Takes 50 away. When they don't have that much, it's `false`, and they keep what they have. |
+| `money(player).pay(other, 50)` | Takes 50 away and gives it to someone else. It's also `false` when they don't have that much. |
+| `money(player).set(50)` | Makes it exactly 50 |
+
+When your server has a plugin for money, like EssentialsX, and [Vault](https://modrinth.com/plugin/vaultunlocked), this is the money of that plugin. The log says so when the server starts.
+
+Otherwise script.java has its own. It's in the variable `money` of each player, so `vars.top("money", 10)` gives the richest ones. How it looks is in `config.yml`:
+
+```yaml config.yml
+money: "<amount> coins"
+```
+
+An amount can't be below 0. Otherwise someone could write `/pay Alex -100` to get money from Alex. In commands, `<amount>` only takes 1 or higher, and `<price:0.01..>` also takes cents.
+
+[`scripts/Money.java`](scripts.md#moneyjava) has `/pay` and the like, and [`scripts/Shop.java`](scripts.md#shopjava) is a shop.
+
 ## effects
 
-<!-- search: potion effect speed jump night vision invisibility strength -->
+<!-- search: potion effect speed jump night vision invisibility strength level duration -->
 
-The level counts from 0, so 1 is Speed II. The time is a whole number of ticks.
+`effect` gives a player or a mob a potion effect. The number at the end is the level, so 2 is Speed II. Without the time it stays.
 
 ```java
 playerCommand("boost", (player, args) -> {
-	player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 20 * 30, 1));
-	player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 20 * 30, 1));
+	effect(player, PotionEffectType.SPEED, seconds(30), 2);
+	effect(player, PotionEffectType.JUMP_BOOST, seconds(30));
 	send(player, "<green>30 seconds. Go!");
 });
 
 playerCommand("nightvision", (player, args) -> {
 	PotionEffectType type = PotionEffectType.NIGHT_VISION;
-	if (player.hasPotionEffect(type)) {
-		player.removePotionEffect(type);
-	} else {
-		int forever = PotionEffect.INFINITE_DURATION;
-		player.addPotionEffect(new PotionEffect(type, forever, 0));
-	}
+	if (player.hasPotionEffect(type)) player.removePotionEffect(type);
+	else effect(player, type);
 });
 ```
+
+With `new PotionEffect(...)` from Bukkit you can also hide the particles, like in the example at [load and unload](script.md#load-and-unload).
 
 ## kick and ban
 

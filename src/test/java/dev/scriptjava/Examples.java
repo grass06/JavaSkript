@@ -21,6 +21,7 @@ public final class Examples {
 	private static final Pattern TYPED = Pattern.compile("(?m)^\\| `/script run (.+?)` \\|");
 	private static final Pattern NAME = Pattern.compile("public class (\\w+) extends Script");
 	private static final Pattern SHARED = Pattern.compile("java (shared/\\w+)\\.java");
+	private static final Pattern SETTINGS = Pattern.compile("yaml settings/(\\w+)\\.yml");
 
 	/** Code from the docs that doesn't work, and what the console says about it when it's in Hello.java. */
 	public record Mistake(String code, List<String> says) {}
@@ -65,9 +66,27 @@ public final class Examples {
 
 	/** The code that they share, by the path without ".java". */
 	public static Map<String, String> shared() throws IOException {
+		return files(SHARED);
+	}
+
+	/** The settings that some of them have at first, by the name of the script. */
+	public static Map<String, String> settings() throws IOException {
+		return files(SETTINGS);
+	}
+
+	/** What some of them need in config.yml. */
+	public static String config() throws IOException {
+		StringBuilder config = new StringBuilder();
+		for (MatchResult part : PART.matcher(docsText()).results().toList()) {
+			if ("yaml config.yml".equals(part.group("kind"))) config.append(code(part)).append('\n');
+		}
+		return config.toString();
+	}
+
+	private static Map<String, String> files(Pattern kind) throws IOException {
 		Map<String, String> files = new LinkedHashMap<>();
 		for (MatchResult part : PART.matcher(docsText()).results().toList()) {
-			Matcher file = SHARED.matcher(part.group("topic") == null ? part.group("kind") : "");
+			Matcher file = kind.matcher(part.group("topic") == null ? part.group("kind") : "");
 			if (file.matches() && files.put(file.group(1), code(part)) != null) throw new IllegalStateException("There are two of " + file.group(1));
 		}
 		return files;

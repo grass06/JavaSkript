@@ -163,6 +163,81 @@ class ReloadOnSaveTest extends ScriptFolderTest {
 	}
 
 	@Test
+	void settingsCountToo() throws IOException {
+		save("games/A.java", script("A", "log(setting(\"goal\", 10, \"Points\"));"));
+		save("B.java", script("B", "log(setting(\"goal\", 1));"));
+		manager.loadAll();
+		assertEquals("""
+				# The settings of games/A.java. When you save this file, the script loads again.
+
+				# Points
+				goal: 10
+				""", Files.readString(settingsFolder.resolve("games/A.yml")));
+		forgetMessages();
+		lookTwice();
+		assertEquals(List.of(), platform.logged());
+
+		saveSettings("games/A.yml", "goal: 20");
+		lookTwice();
+		assertEquals("[games/A] 20", platform.logged().getFirst());
+		assertSays("Reloaded games/A in \\d+ ms\\.");
+		forgetMessages();
+		lookTwice();
+		assertEquals(List.of(), platform.logged());
+
+		Files.delete(settingsFolder.resolve("games/A.yml"));
+		lookTwice();
+		assertEquals("[games/A] 10", platform.logged().getFirst());
+		assertTrue(Files.exists(settingsFolder.resolve("games/A.yml")));
+
+		// Together it's still only once.
+		forgetMessages();
+		save("games/A.java", script("A", "log(\"new \" + setting(\"goal\", 10));"));
+		saveSettings("games/A.yml", "goal: 30");
+		saveSettings("B.yml", "goal: 2");
+		lookTwice();
+		assertEquals(List.of("[B] 2", "[games/A] new 30"), platform.logged().subList(0, 2));
+		assertSays("Reloaded 2 scripts in \\d+ ms\\.");
+		assertEquals(3, platform.logs.size());
+	}
+
+	@Test
+	void wrongSettingsKeepTheOldOnes() throws IOException {
+		save("A.java", script("A", "log(setting(\"goal\", 10));"));
+		manager.loadAll();
+		saveSettings("A.yml", "goal: 20");
+		lookTwice();
+		forgetMessages();
+		saveSettings("A.yml", "goal: many");
+		lookTwice();
+		assertEquals(List.of("Error in A.java line 3 (load): IllegalStateException: 'goal' in settings/A.yml is \"many\", and that isn't a number.",
+				"[A] 20", "A failed to load; the old version was loaded again."), platform.logged());
+		assertEquals("goal: many", Files.readString(settingsFolder.resolve("A.yml")));
+		saveSettings("A.yml", "goal: [");
+		lookTwice();
+		assertEquals("[A] 20", platform.logged().get(platform.logged().size() - 2));
+		saveSettings("A.yml", "goal: 30");
+		lookTwice();
+		assertEquals("[A] 30", platform.logged().get(platform.logged().size() - 2));
+		assertSays("Reloaded A in \\d+ ms\\.");
+	}
+
+	@Test
+	void theSettingsOfDisabledScriptsWait() throws IOException {
+		save("A.java", script("A", "log(setting(\"goal\", 10));"));
+		manager.loadAll();
+		manager.disable("A", steve.sender());
+		forgetMessages();
+		saveSettings("A.yml", "goal: 20");
+		lookTwice();
+		assertEquals(List.of(), platform.logged());
+		manager.enable("A", steve.sender());
+		assertEquals(List.of("[A] 20"), platform.logged());
+		lookTwice();
+		assertEquals(List.of("[A] 20"), platform.logged());
+	}
+
+	@Test
 	void anEmptyFileIsntReady() throws IOException {
 		manager.loadAll();
 		forgetMessages();
@@ -223,6 +298,11 @@ class ReloadOnSaveTest extends ScriptFolderTest {
 	private void saveShared(String path, String text) throws IOException {
 		share(path, text);
 		touch(sharedFolder.resolve(path));
+	}
+
+	private void saveSettings(String path, String text) throws IOException {
+		Files.writeString(settingsFolder.resolve(path), text);
+		touch(settingsFolder.resolve(path));
 	}
 
 	/** Tests are so fast that two versions could have the same time. */

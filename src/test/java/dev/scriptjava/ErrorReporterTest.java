@@ -2,6 +2,7 @@ package dev.scriptjava;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.scriptjava.internal.CompileError;
 import java.util.ArrayList;
@@ -116,6 +117,15 @@ class ErrorReporterTest {
 				"Error in Welcome.java line 3 (load): IllegalStateException: x"), platform.adminMessages);
 	}
 
+	/** Everyone who comes from Skript tries it. */
+	@Test
+	void saysWhatToUseForWait() {
+		Throwable error = assertThrows(IllegalMonitorStateException.class, () -> new Object().wait(5));
+		assertEquals("Error in A.java line 3 (/hi): IllegalMonitorStateException: wait is for something else in Java. Use pause(...) in"
+				+ " steps(() -> { ... }), or later(...).", ErrorReporter.formatError("A.java line 3", "/hi", error));
+		assertEquals("Error in A.java (/hi): IllegalMonitorStateException", ErrorReporter.formatError("A.java", "/hi", new IllegalMonitorStateException()));
+	}
+
 	@Test
 	void loadErrorsGoToTheConsoleAndToWhoAsked() {
 		FakeSender steve = FakeSender.player("Steve");
@@ -124,6 +134,24 @@ class ErrorReporterTest {
 		assertEquals(List.of("Error in Welcome.java line 3 (load): IllegalStateException: x"), steve.messages());
 		assertEquals(steve.messages(), platform.logged());
 		assertSame(error, platform.logs.getFirst().error());
+	}
+
+	/** After an error happened thousands of times, Java saves time and leaves out where it was. */
+	@Test
+	void errorsWithoutAStackAreTheSameAsBefore() {
+		Throwable error = new ArithmeticException("/ by zero");
+		Throwable later = new ArithmeticException();
+		later.setStackTrace(new StackTraceElement[0]);
+		reporter.runtimeError("Moon.java", "Moon.java line 5", "terrain", error);
+		reporter.runtimeError("Moon.java", "Moon.java", "terrain", later);
+		assertEquals(List.of("Error in Moon.java line 5 (terrain): ArithmeticException: / by zero"), platform.logged());
+		now += 10_000;
+		reporter.runtimeError("Moon.java", "Moon.java", "terrain", later);
+		assertEquals("Error in Moon.java line 5 (terrain): ArithmeticException: / by zero", platform.logged().getLast());
+		assertEquals(2, platform.logs.size());
+		// Nothing's known about this one.
+		reporter.runtimeError("Mars.java", "Mars.java", "terrain", later);
+		assertEquals("Error in Mars.java (terrain): ArithmeticException", platform.logged().getLast());
 	}
 
 	@Test

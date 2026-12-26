@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.scriptjava'
-version = '1.3.0'
+version = '1.4.0'
 
 repositories {
 	mavenCentral()
@@ -39,15 +39,27 @@ def paperApi = 'io.papermc.paper:paper-api:26.2.build.135-stable'
 
 dependencies {
 	compileOnly paperApi
+	// What the server uses for its port. script.java answers browsers there.
+	['netty-transport', 'netty-handler', 'netty-codec-http'].each {
+		compileOnly "io.netty:$it:4.2.15.Final"
+		testImplementation "io.netty:$it:4.2.15.Final"
+	}
 	compileOnly 'me.clip:placeholderapi:2.11.6'
 	// The one above is only for writing code, it doesn't run.
 	serverPlugins 'maven.modrinth:placeholderapi:2.12.3'
+	// Vault, for the versions of Minecraft that script.java is for.
+	def vault = 'maven.modrinth:vaultunlocked:2.21.1'
+	compileOnly vault
+	testImplementation vault
+	serverPlugins vault
 	testImplementation paperApi
 	testImplementation platform('org.junit:junit-bom:5.13.4')
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	// The docs have an example that uses another plugin.
 	testImplementation 'net.luckperms:api:5.4'
+	// And one that uses a library.
+	testImplementation 'net.objecthunter:exp4j:0.4.8'
 }
 
 java {
@@ -61,7 +73,30 @@ tasks.withType(JavaCompile).configureEach {
 	options.encoding = 'UTF-8'
 }
 
+// The whole scripts of the docs, for /script example. "list.txt" says what each one is for.
+def exampleScripts = tasks.register('exampleScripts') {
+	def docs = file('docs/content/scripts.md')
+	def folder = layout.buildDirectory.dir('example-scripts')
+	inputs.file docs
+	outputs.dir folder
+	doLast {
+		def target = folder.get().dir('example').asFile
+		target.deleteDir()
+		target.mkdirs()
+		def list = new StringBuilder()
+		docs.getText('UTF-8').split(/(?m)^## /).drop(1).each { topic ->
+			def name = topic.lines().findFirst().get()
+			def text = (topic =~ /(?s)-->\n+(.*?)\n+```java/)[0][1].replaceAll(/\[(.+?)]\(.+?\)/, '$1').replace('`', '').replaceAll(/\s+/, ' ')
+			def code = (topic =~ /(?s)```java\n(.*?)\n```/)[0][1]
+			new File(target, name).setText("// ${text.replaceAll(/(.{1,110})(?: |$)/, '$1\n// ')}".replaceAll(/\/\/ $/, '') + code + '\n', 'UTF-8')
+			list << name.replace('.java', '') << '\t' << text << '\n'
+		}
+		new File(target, 'list.txt').setText(list.toString(), 'UTF-8')
+	}
+}
+
 processResources {
+	from exampleScripts
 	def props = [version: project.version]
 	inputs.properties props
 	filesMatching('plugin.yml') {

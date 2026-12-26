@@ -4,35 +4,37 @@ The parts of a script, and what's already there for you.
 
 ## load and unload
 
-<!-- search: stop disable clean up online already bossbar -->
+<!-- search: stop disable clean up online already potion effect -->
 
 `load()` runs when the script loads. `unload()` runs before it goes: on a reload, when it's disabled and when the server stops.
 
-Events, commands and timers go away by themselves. Clean up the rest in `unload()`, like this boss bar. After a reload the players are already there, so nobody joins: go through `players()` for them.
+Events, commands, timers, menus, NPCs and everything else from script.java go away by themselves. What you changed in another way stays, so put it back in `unload()`, like the effect here. After a reload the players are already there, so nobody joins: go through `players()` for them.
 
 ```java
-public class Notice extends Script {
-	private final BossBar bar = BossBar.bossBar(text("<gold>Double coins today!"), 1,
-			BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
-
+public class NightVision extends Script {
 	@Override
 	public void load() {
-		for (Player player : players()) player.showBossBar(bar);
-		on(PlayerJoinEvent.class, event -> event.getPlayer().showBossBar(bar));
+		players().forEach(this::giveEffect);
+		on(PlayerJoinEvent.class, event -> giveEffect(event.getPlayer()));
 	}
 
 	@Override
 	public void unload() {
-		for (Player player : players()) player.hideBossBar(bar);
+		for (Player player : players()) player.removePotionEffect(PotionEffectType.NIGHT_VISION);
+	}
+
+	private void giveEffect(Player player) {
+		player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION,
+				PotionEffect.INFINITE_DURATION, 0, true, false));
 	}
 }
 ```
 
 ## fields and methods
 
-<!-- search: options config settings function global private static final map kill points -->
+<!-- search: options function global private static final map kill points -->
 
-Fields and methods go next to `load()`. A `static final` field is like an option in Skript, and a method is like a function. Fields are empty again after a reload, so keep what has to stay in [`vars`](variables.md#set-and-get).
+Fields and methods go next to `load()`. A `static final` field is like an option in Skript, and a method is like a function. For options that others can change there are [settings](#settings). Fields are empty again after a reload, so keep what has to stay in [`vars`](variables.md#set-and-get).
 
 ```java
 public class Points extends Script {
@@ -59,11 +61,72 @@ public class Points extends Script {
 }
 ```
 
+## settings
+
+<!-- search: options config yml yaml configurable file customize change without code message price -->
+
+With `setting`, people can change something without touching the code. Say what it's called, what it is as long as nobody changes it, and what it's for:
+
+```java
+public class Rewards extends Script {
+	private record Reward(Material item, int amount) {}
+
+	private final long pause = ticks(setting("pause", "10m", "How long it takes until the next one, like 30s or 1h30m"));
+	private final String message = setting("message", "<green>Thanks for playing! Here's a reward.");
+	private final List<String> worlds = setting("worlds", List.of("world"), "Only players in these worlds get them");
+	private final List<Reward> rewards = setting("rewards", List.of(
+			new Reward(Material.BREAD, 8),
+			new Reward(Material.DIAMOND, 1)), "Everyone gets one of these");
+
+	@Override
+	public void load() {
+		every(pause, () -> {
+			for (Player player : players()) {
+				if (!worlds.contains(player.getWorld().getName())) continue;
+				Reward reward = random(rewards);
+				player.give(ItemStack.of(reward.item(), reward.amount()));
+				send(player, message);
+			}
+		});
+	}
+}
+```
+
+script.java makes a file for them in `plugins/script.java/settings`, with the same name as the script. Save it, and the script loads again with what you wrote:
+
+```yaml settings/Rewards.yml
+# The settings of Rewards.java. When you save this file, the script loads again.
+
+# How long it takes until the next one, like 30s or 1h30m
+pause: 10m
+
+message: <green>Thanks for playing! Here's a reward.
+
+# Only players in these worlds get them
+worlds:
+- world
+
+# Everyone gets one of these
+rewards:
+- item: BREAD
+  amount: 8
+- item: DIAMOND
+  amount: 1
+```
+
+- A setting can be a number, text, `true` or `false`, an enum like `Material`, a `record`, a sound, a place, an item, or a list or map of those.
+- Whole numbers stay whole. When `0.5` has to be possible too, write `1.0` in the script and not `1`.
+- `ticks` turns a time like `30s`, `5m` or `1h30m` into ticks.
+- In a list of records every part has to be there, unless it's `null` in one of those in the script.
+- With a dot in its name, like `messages.won`, it goes in a part of its own.
+- When you add a setting to a script later, it's added to the file too. The rest of the file stays the way it is.
+- When something in the file is wrong, the script keeps running with the old settings, and the console says what it is: `'goal' in settings/Points.yml is "many", and that isn't a number.`
+
 ## own classes
 
 <!-- search: record enum class struct object -->
 
-A script can have its own classes. A `record` is a short way to keep things together that belong together. Other scripts can use the same names for theirs. When they need the same class, it goes in the [shared code](#shared-code).
+A script can have its own classes. A `record` is a short way to keep things together that belong together. Other scripts can use the same names for theirs. When they need the same class, it goes in the [shared code](#shared-code). A record also fits in [a variable](variables.md#records).
 
 ```java
 public class Arenas extends Script {
@@ -193,7 +256,7 @@ The classes from these packages are there without an `import` line:
 - `java.util.stream`
 - `dev.scriptjava`
 
-And these single classes: `org.bukkit.block.data.BlockData`, `org.bukkit.event.player.PlayerRecipeBookClickEvent`, `org.bukkit.inventory.meta.Damageable`, `org.bukkit.util.Vector`, `net.kyori.adventure.bossbar.BossBar`, `java.util.Comparator` and `java.util.function.Consumer`.
+And these single classes: `org.bukkit.block.data.BlockData`, `org.bukkit.event.player.PlayerRecipeBookClickEvent`, `org.bukkit.inventory.meta.Damageable`, `org.bukkit.util.Vector`, `net.kyori.adventure.bossbar.BossBar`, `java.awt.Font`, `java.awt.Graphics2D`, `java.awt.image.BufferedImage`, `java.util.Comparator` and `java.util.function.Consumer`.
 
 What a script has by itself, like `send` and `vars`, also works in other classes, because of `import static dev.scriptjava.Script.*`.
 
@@ -220,6 +283,42 @@ public class IronTrapdoors extends Script {
 	}
 }
 ```
+
+## libraries
+
+<!-- search: library jar maven central dependency download external package jda discord bot jsoup database own jar gradle -->
+
+A library is code that someone made for others to use. Write the names of the ones that you want in `plugins/script.java/config.yml`, and use `/script reload all`. They're downloaded from [Maven Central](https://central.sonatype.com), with everything they need themselves.
+
+```yaml config.yml
+libraries:
+  - net.objecthunter:exp4j:0.4.8
+```
+
+A name says who made it, what it's called and which version it is. This one is a calculator:
+
+```java
+import net.objecthunter.exp4j.ExpressionBuilder;
+
+public class Calculator extends Script {
+	@Override
+	public void load() {
+		// "/calc 2 * (3 + 4)"
+		command("calc <sum...>", (sender, args) -> {
+			try {
+				double result = new ExpressionBuilder(args[0]).build().evaluate();
+				send(sender, "<gold>" + args[0] + " = " + result);
+			} catch (RuntimeException e) {
+				send(sender, "<red>I can't calculate that.");
+			}
+		});
+	}
+}
+```
+
+A jar that you have yourself goes in the folder `plugins/script.java/libraries`. After `/script reload all`, scripts and [shared code](#shared-code) can use what's in it. On Windows, stop the server before you replace or delete one.
+
+A few are there already, because the server uses them too, like Gson for JSON and the drivers for MySQL and SQLite.
 
 ## log
 

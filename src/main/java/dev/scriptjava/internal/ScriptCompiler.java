@@ -11,6 +11,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.FileObject;
@@ -34,17 +36,37 @@ import javax.tools.ToolProvider;
 public final class ScriptCompiler implements AutoCloseable {
 	private static final List<String> OPTIONS = List.of("-g", "-proc:none", "-nowarn", "-Xlint:none");
 
+	/** A question of the compiler: which classes are in this package? */
+	private record Listing(JavaFileManager.Location location, String packageName, Set<JavaFileObject.Kind> kinds, boolean recurse) {}
+
 	private final JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+	private final List<Path> classpath;
 	/** Shared by all compiles, so that the jars are only opened once. */
-	private final StandardJavaFileManager files;
+	private StandardJavaFileManager files;
+	/** The answers. Every script asks the same, and looking through all jars takes longer than the rest of the compiler's work. */
+	private final Map<Listing, List<JavaFileObject>> listed = new HashMap<>();
 
 	public ScriptCompiler(List<Path> classpath) {
-		files = javac.getStandardFileManager(null, Locale.ENGLISH, StandardCharsets.UTF_8);
+		this.classpath = List.copyOf(classpath);
+		files = open(classpath);
+	}
+
+	private StandardJavaFileManager open(List<Path> jars) {
+		StandardJavaFileManager opened = javac.getStandardFileManager(null, Locale.ENGLISH, StandardCharsets.UTF_8);
 		try {
-			files.setLocationFromPaths(StandardLocation.CLASS_PATH, classpath);
+			opened.setLocationFromPaths(StandardLocation.CLASS_PATH, jars);
+			// Without this, it looks in all jars for something that wants to be part of the compiler, for every script.
+			opened.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
+			return opened;
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
+	}
+
+	/** From now on, code can also use what's in these. It replaces the ones from the last time. */
+	public synchronized void useAlso(Collection<Path> jars) {
+		close();
+		files = open(Stream.concat(classpath.stream(), jars.stream()).toList());
 	}
 
 	/** Whether this Java has a compiler: a JDK does, a JRE doesn't. */
@@ -60,7 +82,7 @@ public final class ScriptCompiler implements AutoCloseable {
 	 */
 	public synchronized CompileResult compile(Map<String, String> files, Map<String, CompiledClass> library) {
 		DiagnosticCollector<JavaFileObject> problems = new DiagnosticCollector<>();
-		ClassFiles classes = new ClassFiles(this.files, library);
+		ClassFiles classes = new ClassFiles(this.files, listed, library);
 		Set<String> own = new HashSet<>(library.keySet());
 		files.forEach((name, text) -> {
 			if (!ScriptSource.hasPackage(text)) own.add(name.substring(name.lastIndexOf('/') + 1));
@@ -82,6 +104,7 @@ public final class ScriptCompiler implements AutoCloseable {
 
 	@Override
 	public synchronized void close() {
+		listed.clear();
 		try {
 			files.close();
 		} catch (IOException ignored) {
@@ -141,11 +164,13 @@ public final class ScriptCompiler implements AutoCloseable {
 	/** Keeps the compiled classes in memory, and shows the compiler the ones of the library. */
 	private static final class ClassFiles extends ForwardingJavaFileManager<StandardJavaFileManager> {
 		private final Map<String, ClassBytes> written = new HashMap<>();
+		private final Map<Listing, List<JavaFileObject>> listed;
 		private final Map<String, CompiledClass> library;
 		private boolean usedLibrary;
 
-		ClassFiles(StandardJavaFileManager files, Map<String, CompiledClass> library) {
+		ClassFiles(StandardJavaFileManager files, Map<Listing, List<JavaFileObject>> listed, Map<String, CompiledClass> library) {
 			super(files);
+			this.listed = listed;
 			this.library = library;
 		}
 
@@ -168,13 +193,19 @@ public final class ScriptCompiler implements AutoCloseable {
 		@Override
 		public Iterable<JavaFileObject> list(JavaFileManager.Location location, String packageName,
 				Set<JavaFileObject.Kind> kinds, boolean recurse) throws IOException {
-			Iterable<JavaFileObject> others = super.list(location, packageName, kinds, recurse);
+			Listing asked = new Listing(location, packageName, Set.copyOf(kinds), recurse);
+			List<JavaFileObject> others = listed.get(asked);
+			if (others == null) {
+				others = new ArrayList<>();
+				super.list(location, packageName, kinds, recurse).forEach(others::add);
+				listed.put(asked, others);
+			}
 			if (location != StandardLocation.CLASS_PATH || !kinds.contains(JavaFileObject.Kind.CLASS)) return others;
 			List<JavaFileObject> all = new ArrayList<>();
 			for (String name : library.keySet()) {
 				if (name.substring(0, Math.max(0, name.lastIndexOf('.'))).equals(packageName)) all.add(new LibraryClass(name));
 			}
-			others.forEach(all::add);
+			all.addAll(others);
 			return all;
 		}
 

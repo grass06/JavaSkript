@@ -4,7 +4,35 @@
 # With false you use /script reload for that.
 reload-on-save: true
 
-# Whether every operator can use /script run <code>. The console always can.
-# Careful: that code can do anything on the computer the server runs on, like
-# reading and deleting files. For one player there's the permission script.run.
+# Whether every operator can use /script run <code>, /script edit <script> and
+# /script get <link>. Careful: that code can do anything on the computer the
+# server runs on, like reading and deleting files. For one player there's the
+# permission script.run.
 operators-can-run-code: false
+
+# The variables of scripts are copied to the folder "backups" once a day. This
+# is how many of those copies stay. With 0 there are none.
+backups: 7
+
+# How the money of scripts looks, like $5 or "<amount> coins". When the server has
+# a plugin for money and Vault, scripts use the money of that one instead.
+money: "$<amount>"
+
+# What's in the folder "pack" goes to players in a resource pack. With true, nobody
+# can play without it.
+pack-required: false
+
+# Where the games of players download that: with 0 from the port of the game, which
+# always works when players join the server directly. With another number, it's from
+# that port. Your host has to open it then.
+web-port: 0
+
+# The address for that, like "play.example.com:25565". You only need this when
+# players don't join the server itself, for example with a proxy like Velocity.
+# Then it's the address where the server itself can be reached.
+web-address: ""
+
+# Libraries that scripts can use. They're downloaded from Maven Central, with
+# everything they need. For example: [net.objecthunter:exp4j:0.4.8]
+# Your own jars go in the folder "libraries".
+libraries: []

@@ -58,6 +58,9 @@ public final class ScriptSource {
 			"org.bukkit.inventory.meta.Damageable",
 			"org.bukkit.util.Vector",
 			"net.kyori.adventure.bossbar.BossBar",
+			"java.awt.Font",
+			"java.awt.Graphics2D",
+			"java.awt.image.BufferedImage",
 			"java.util.Comparator",
 			"java.util.function.Consumer");
 

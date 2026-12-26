@@ -55,12 +55,12 @@ final class SourceFolder {
 
 	String read(ScriptFile file) throws IOException {
 		// The stamp goes first: when someone saves the file right now, it still counts as saved later.
-		read.put(file, stamp(file));
+		read.put(file, stamp(file.path()));
 		return Files.readString(file.path());
 	}
 
-	private static Stamp stamp(ScriptFile file) throws IOException {
-		BasicFileAttributes attributes = Files.readAttributes(file.path(), BasicFileAttributes.class);
+	static Stamp stamp(Path file) throws IOException {
+		BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
 		return new Stamp(attributes.lastModifiedTime(), attributes.size());
 	}
 
@@ -69,7 +69,7 @@ final class SourceFolder {
 		Map<ScriptFile, Stamp> stamps = new HashMap<>();
 		for (ScriptFile file : enabledFiles()) {
 			try {
-				stamps.put(file, stamp(file));
+				stamps.put(file, stamp(file.path()));
 			} catch (NoSuchFileException ignored) {
 				// Someone just deleted it.
 			}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
-import { parseContent, wholeScript } from "../src/content.ts";
+import { parseContent, readContent, wholeScript } from "../src/content.ts";
 
 const parse = (text: string) => parseContent({ events: `# events\n\nAbout events.\n\n## who did it\n\n${text}` })[0]!.topics[0]!;
 const blocks = (text: string) => parse(text).blocks;
@@ -8,13 +9,20 @@ const blocks = (text: string) => parse(text).blocks;
 test("a file is a group, and every ## in it is a topic", () => {
 	const groups = parseContent({
 		events: "# events\n\nWhen something happens.\n\n## who did it\n\n<!-- search: attacker killer -->\n\nHi.\n\n## list\n\nAll.\n",
-		scripts: "# scripts\n\nWhole ones.\n\n## EventTimer.java\n\nA bar.\n",
+		scripts: "# scripts\n\n`Whole` ones.\n\n## EventTimer.java\n\nA bar.\n",
 	});
 	assert.deepEqual(groups.map(group => [group.name, group.about, group.topics.length]), [["events", "When something happens.", 2], ["scripts", "Whole ones.", 1]]);
 	const [who, list] = groups[0]!.topics;
 	assert.deepEqual([who!.group, who!.name, who!.path, who!.search], ["events", "who did it", "/events/who-did-it", "attacker killer"]);
 	assert.deepEqual([list!.path, list!.search], ["/events/list", ""]);
 	assert.equal(groups[1]!.topics[0]!.path, "/scripts/eventtimer");
+});
+
+test("the page can show all files, every link in them leads somewhere, and the list has room for the names", () => {
+	for (const { name, topics } of readContent(resolve(import.meta.dirname, "../content"))) {
+		assert.ok(topics.length > 0, name);
+		assert.deepEqual(topics.map(topic => topic.name).filter(name => name.length > 24), []);
+	}
 });
 
 test("text can have code, bold parts and links", () => {
@@ -90,6 +98,7 @@ test("Skript with Java after it is a comparison", () => {
 test("chat and other files", () => {
 	assert.deepEqual(blocks("```chat\n<red>Hi\n```"), [{ type: "chat", lines: ["<red>Hi"] }]);
 	assert.deepEqual(blocks("```gradle build.gradle\nplugins {}\n```"), [{ type: "file", name: "build.gradle", language: "gradle", text: "plugins {}" }]);
+	assert.deepEqual(blocks("```yaml settings/Points.yml\ngoal: 10\n```"), [{ type: "file", name: "settings/Points.yml", language: "yaml", text: "goal: 10" }]);
 	assert.deepEqual(blocks("```java shared/Coins.java\nclass Coins {}\n```\n\n```java\nlog(1);\n```"), [
 		{ type: "file", name: "shared/Coins.java", language: "java", text: "class Coins {}" },
 		{ type: "example", name: "EventsWhoDidIt.java", part: "log(1);", script: wholeScript("EventsWhoDidIt", "log(1);") },

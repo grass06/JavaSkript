@@ -20,7 +20,7 @@ class CommandNamesTest {
 
 	private CommandTree script(String name, String... aliases) {
 		ScriptCommand command = ScriptCommand.withWords(name, (CommandCallback) (sender, args) -> {}).aliases(aliases);
-		return new CommandTree(name, List.of(new RunningCommand(command, null, platform)), platform);
+		return new CommandTree(name, List.of(new RunningCommand(command, null)), platform);
 	}
 
 	@Test

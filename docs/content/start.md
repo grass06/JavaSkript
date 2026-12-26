@@ -31,6 +31,8 @@ public class Hello extends Script {
 
 Save it and use `/hello`. Change something and save it again: the old version is gone and the new one runs. You don't need a command for that.
 
+`/script new Shop` makes a file like this for you, and `/script example` has [whole scripts](scripts.md#homesjava) that you can add.
+
 `load()` runs when the script loads. In there you say which events, commands and timers it has. **The short examples go in there.** Choose "whole script" above one to get the complete file. The ones with a file name are complete already.
 
 ## from skript
@@ -46,6 +48,17 @@ on join:
 ```java
 on(PlayerJoinEvent.class, event -> {
 	send(event.getPlayer(), "<green>Hi");
+});
+```
+
+```skript
+on right click holding stick:
+	send "Zap!" to player
+```
+```java
+on(PlayerInteractEvent.class, event -> {
+	if (!event.getAction().isRightClick() || event.getMaterial() != Material.STICK) return;
+	send(event.getPlayer(), "Zap!");
 });
 ```
 
@@ -83,12 +96,15 @@ every(minutes(10), () -> {
 ```
 
 ```skript
+send "Ready?" to player
 wait 5 seconds
-send "Now" to player
+send "Go!" to player
 ```
 ```java
-later(seconds(5), () -> {
-	send(player, "Now");
+steps(() -> {
+	send(player, "Ready?");
+	pause(seconds(5));
+	send(player, "Go!");
 });
 ```
 
@@ -129,6 +145,24 @@ set {_c} to {coins::%player's uuid%}
 ```
 ```java
 int c = vars.of(player).getInt("coins");
+```
+
+```skript
+add 5 to player's balance
+```
+```java
+money(player).add(5);
+```
+
+```skript
+if player's balance is at least 50:
+	remove 50 from player's balance
+	give player a diamond
+```
+```java
+if (money(player).take(50)) {
+	player.give(ItemStack.of(Material.DIAMOND));
+}
 ```
 
 ```skript
@@ -176,11 +210,54 @@ if (player.hasPermission("vip")) {
 ```
 
 ```skript
+if {spawn} is not set:
+	send "Where?" to player
+```
+```java
+if (!vars.has("spawn")) {
+	send(player, "Where?");
+}
+```
+
+```skript
+if player's world is "world":
+	send "Home" to player
+```
+```java
+if (player.getWorld().getName().equals("world")) {
+	send(player, "Home");
+}
+```
+
+```skript
+loop blocks in radius 5 around player:
+	if loop-block is stone:
+		set loop-block to gold block
+```
+```java
+for (Block block : area(player.getLocation(), 5).blocks()) {
+	if (block.getType() == Material.STONE) {
+		block.setType(Material.GOLD_BLOCK);
+	}
+}
+```
+
+```skript
+loop all zombies in radius 10 around player:
+	kill loop-entity
+```
+```java
+for (Zombie zombie : player.getLocation().getNearbyEntitiesByType(Zombie.class, 10)) {
+	zombie.setHealth(0);
+}
+```
+
+```skript
 chance of 10%:
 	send "Lucky!" to player
 ```
 ```java
-if (Math.random() < 0.1) {
+if (chance(10)) {
 	send(player, "Lucky!");
 }
 ```
@@ -189,7 +266,14 @@ if (Math.random() < 0.1) {
 set {_n} to random integer between 1 and 6
 ```
 ```java
-int n = ThreadLocalRandom.current().nextInt(1, 7);
+int n = random(1, 6);
+```
+
+```skript
+set {_winner} to a random element out of all players
+```
+```java
+Player winner = random(players());
 ```
 
 ```skript
@@ -231,14 +315,14 @@ player.setGameMode(GameMode.CREATIVE);
 send title "Hi" to player
 ```
 ```java
-player.showTitle(Title.title(text("Hi"), text("")));
+title(player, "Hi", "");
 ```
 
 ```skript
 send action bar "Hi" to player
 ```
 ```java
-player.sendActionBar(text("Hi"));
+actionBar(player, "Hi");
 ```
 
 ```skript
@@ -253,6 +337,62 @@ set block at player to stone
 ```
 ```java
 player.getLocation().getBlock().setType(Material.STONE);
+```
+
+```skript
+set {_b} to player's targeted block
+```
+```java
+Block b = player.getTargetBlockExact(5);
+```
+
+```skript
+damage player by 2 hearts
+```
+```java
+player.damage(4);
+```
+
+```skript
+set player's walk speed to 0.4
+```
+```java
+player.setWalkSpeed(0.4f);
+```
+
+```skript
+push player upwards at speed 1
+```
+```java
+player.setVelocity(new Vector(0, 1, 0));
+```
+
+```skript
+apply potion of speed of tier 2 to player for 10 seconds
+```
+```java
+effect(player, PotionEffectType.SPEED, seconds(10), 2);
+```
+
+```skript
+play sound "entity.player.levelup" to player
+```
+```java
+sound(player, Sound.ENTITY_PLAYER_LEVELUP);
+```
+
+```skript
+send formatted "<cmd:/spawn>Click me" to player
+```
+```java
+send(player, "<click:run_command:'/spawn'>Click me");
+```
+
+```skript
+open chest inventory with 1 row named "Shop" to player
+```
+```java
+menu("Shop", 1).open(player);
 ```
 
 ```skript
@@ -317,7 +457,7 @@ public class Basics extends Script {
 
 ## manage scripts
 
-<!-- search: reload enable disable list save command folder permission admin off -->
+<!-- search: reload enable disable list info new example get edit events enchant save command folder permission admin off -->
 
 Scripts load by themselves when you save them, and go away when you delete their file. Everyone with the permission `script.admin` sees in the chat how that went. Operators have it.
 
@@ -326,16 +466,85 @@ You also need it for these commands. `/sj` works too.
 | Command | What it does |
 |---|---|
 | `/script reload <script>` | Loads a script again |
-| `/script reload all` | Loads every script again, also the [shared code](script.md#shared-code) and the [settings](#settings) |
+| `/script reload all` | Loads every script again, also the [shared code](script.md#shared-code) and [`config.yml`](#settings) |
 | `/script enable <script>` | Turns a disabled script on |
 | `/script disable <script>` | Turns a script off |
-| `/script list` | Shows which scripts run, which have an error and which are off |
+| `/script list` | Shows which scripts run, which have an error and which are off. Click on one to see more. |
+| `/script info [script]` | Shows which commands, events and timers a script has, and how much [time it takes](errors.md#lag) |
+| `/script new <name>` | Makes a new script with a command in it, to start from |
+| `/script example [name]` | Adds one of the [whole scripts](scripts.md#homesjava). Without a name, it shows which ones there are. |
+| `/script get <link>` | Gets a script from a website. See [scripts from a website](#scripts-from-a-website). |
+| `/script edit <script> [line]` | Opens a script in the game. See [edit scripts in the game](#edit-scripts-in-the-game). |
+| `/script copy <what>` | Gives you the code for a place, an item, a block or an area. See [copy from the game](#copy-from-the-game). |
+| `/script events` | Shows for 10 seconds which events happen while you do something in the game. See [find an event](events.md#find-an-event). |
+| `/script item <name> [player]` | Gives someone [an item that a script made](items.md#your-own-item) |
+| `/script enchant <name> [level] [player]` | Puts [an enchantment that a script made](items.md#your-own-enchantment) on what someone holds |
+| `/script mob <name> [player]` | Spawns [a mob that a script made](world.md#your-own-mob) |
 | `/script run <code>` | Runs a bit of Java right away. See [try code](#try-code). |
 | `/script save` | Saves the variables now. That also happens every 5 minutes and when the server stops. |
 
 A script is off when its name, or the name of its folder, starts with `-`. Disabling a script puts that in front of its name.
 
 Scripts can be in folders. `scripts/games/Parkour.java` is called `games/Parkour`, and `/script reload parkour` is enough when there's only one with that name.
+
+## edit scripts in the game
+
+<!-- search: edit editor ingame window dialog write type code without computer undo old version history mistake click line phone mod -->
+
+`/script edit` opens a script in a window in the game. You don't need a mod for that.
+
+| You type | What opens |
+|---|---|
+| `/script edit shop` | The script `Shop` |
+| `/script edit shop 25` | The same, but it goes to line 25 |
+| `/script edit shared/Money` | [Shared code](script.md#shared-code) |
+| `/script edit settings/Shop` | [The settings](script.md#settings) of that script |
+| `/script edit config.yml` | [The settings](#settings) of script.java itself, and `texts.yml` works too |
+
+| In the window | What it does |
+|---|---|
+| Save | Loads the script again. When there's a mistake in it, the window comes back and says what's wrong. |
+| Old versions | Shows how the file was before someone saved it here, up to 10 times back |
+| Close | Closes it, just like Escape. When you changed something, it asks first. |
+| Lines 200 to 400 | Goes to another part of a long file. What you changed is still there when you save. |
+
+The Tab key goes to the next button there. Type 4 spaces instead: in the file they become a tab.
+
+In the chat you can click on an error, and then that line opens.
+
+At first nobody can use it, for the same reason as [`/script run`](#try-code): change [`operators-can-run-code`](#settings), or give someone the permission `script.run`.
+
+## scripts from a website
+
+<!-- search: download link url github gist gitlab pastebin pastes import share friend raw install someone else -->
+
+`/script get <link>` saves a script that someone put on a website. Copy the link of the page where you see the code:
+
+| On | The link looks like |
+|---|---|
+| GitHub | `https://github.com/someone/scripts/blob/main/Shop.java` |
+| Gist | `https://gist.github.com/someone/0a1b2c3d4e5f` |
+| GitLab | `https://gitlab.com/someone/scripts/-/blob/main/Shop.java` |
+| Pastebin | `https://pastebin.com/AbC12345` |
+| pastes.dev | `https://pastes.dev/AbC12345` |
+| Other sites | The link of the code alone. It's often behind a button called "Raw". |
+
+The script is disabled at first, because code from others can do anything on your server's computer. Click on the message in the chat to read it. When it's fine, use `/script enable`.
+
+Only people who can use [`/script edit`](#edit-scripts-in-the-game) can use this.
+
+## copy from the game
+
+<!-- search: coordinates location position where am i wand select selection corners f3 clipboard paste give nbt components block data -->
+
+You don't have to write down coordinates. Use one of these in the game, click on the text in the chat, and paste it in your script.
+
+| You type | You get the code for |
+|---|---|
+| `/script copy here` | The place where you stand, like `new Location(world("world"), 10.5, 64, 3.5, 90, 0)` |
+| `/script copy hand` | The item that you hold, with its name, enchantments and everything else |
+| `/script copy block` | The block that you look at |
+| `/script copy area` | An [area](world.md#areas), like `area(world("world"), 0, 60, 0, 30, 100, 30)`. Click on two blocks that are its corners. |
 
 ## try code
 
@@ -358,14 +567,37 @@ At first it only works in the console. Code can do anything on the computer your
 
 ## settings
 
-<!-- search: config.yml option reload save automatic auto off operator run code -->
+<!-- search: config.yml option reload save automatic auto off operator run code backup library money -->
 
-They're in `plugins/script.java/config.yml`. Use `/script reload all` after you change one.
+These are for script.java itself. They're in `plugins/script.java/config.yml`. Use `/script reload all` after you change one. Scripts have [their own settings](script.md#settings).
 
 | Setting | What it does |
 |---|---|
 | `reload-on-save` | With `true`, scripts load by themselves when you save them. With `false` you use `/script reload` for that. |
-| `operators-can-run-code` | With `true`, every operator can use [`/script run`](#try-code). Only do this when you trust all of them with the computer your server runs on. |
+| `operators-can-run-code` | With `true`, every operator can use [`/script run`](#try-code), [`/script edit`](#edit-scripts-in-the-game) and [`/script get`](#scripts-from-a-website). Only do this when you trust all of them with the computer your server runs on. |
+| `backups` | How many [backups of the variables](variables.md#backups) there are. A new one is made every day, and the oldest one goes away. With 0 there are none. |
+| `money` | How [money](players.md#money) looks, like `$<amount>` or `<amount> coins` |
+| `pack-required`, `web-port` and `web-address` | [How players get your pictures and sounds](textures.md#how-players-get-it) |
+| `libraries` | Which [libraries](script.md#libraries) scripts can use. They're downloaded by themselves. |
+
+## your own language
+
+<!-- search: translate translation texts.yml message no permission cooldown wrong usage german french dutch spanish polish locale change text color -->
+
+Some of what players read comes from script.java itself, for example when they use a command in the wrong way. All of that is in `plugins/script.java/texts.yml`. You can write it in your own language, or give it other colors. It counts as soon as you save the file.
+
+```yaml texts.yml
+commands:
+  no-permission: <red>Das darfst du nicht.
+  cooldown: <gold><command> geht erst in <time> wieder.
+times:
+  minute: Minute
+  minutes: Minuten
+```
+
+`<command>`, `<time>` and `<word>` turn into something else, so keep those. A line that you delete comes back in English.
+
+The words for times are also the ones that [`timeText`](time.md#cooldown) uses in your scripts. "Yes", "No" and the names of pages are in the language that each player has in their game.
 
 ## autocomplete
 
@@ -379,12 +611,16 @@ plugins {
 }
 
 repositories {
+	mavenCentral()
 	maven { url = 'https://repo.papermc.io/repository/maven-public/' }
 }
 
 dependencies {
 	compileOnly 'io.papermc.paper:paper-api:26.2.build.135-stable'
 	compileOnly fileTree('..') { include 'script.java-*.jar' }
+	// Your libraries. For the ones in config.yml, add lines like this:
+	// compileOnly 'net.objecthunter:exp4j:0.4.8'
+	compileOnly fileTree('libraries') { include '**/*.jar' }
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)

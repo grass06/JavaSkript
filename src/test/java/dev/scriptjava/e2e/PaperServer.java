@@ -57,6 +57,8 @@ final class PaperServer {
 				level-type=minecraft\\:flat
 				generator-settings={"layers"\\:[{"block"\\:"minecraft\\:bedrock","height"\\:1}],"biome"\\:"minecraft\\:plains"}
 				generate-structures=false
+				white-list=false
+				network-compression-threshold=-1
 				view-distance=2
 				simulation-distance=2
 				""".formatted(freePort()));
@@ -175,7 +177,17 @@ final class PaperServer {
 		return process.exitValue();
 	}
 
+	boolean isRunning() {
+		return process != null && process.isAlive();
+	}
+
 	void kill() {
 		if (process != null) process.destroyForcibly();
+	}
+
+	/** Like when the power goes out. */
+	void crash() throws InterruptedException {
+		kill();
+		process.waitFor();
 	}
 }

@@ -5,7 +5,7 @@ api-version: '26.2'
 description: Scripts like Skript's, but written in Java.
 author: grass06
 website: https://github.com/grass06/script.java
-softdepend: [PlaceholderAPI]
+softdepend: [PlaceholderAPI, Vault]
 commands:
   script:
     description: Reload, enable, disable and list scripts, and run code.
@@ -17,5 +17,5 @@ permissions:
     description: Manage scripts and see their errors.
     default: op
   script.run:
-    description: Run code with /script run. That code can do anything on the server's computer.
+    description: Run code with /script run, and change scripts with /script edit and /script get. Code can do anything on the server's computer.
     default: false
